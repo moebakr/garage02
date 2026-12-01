@@ -362,3 +362,63 @@ img { display: block; }
 .prow .pl { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 4px; }
 .prow input[type=range] { width: 100%; accent-color: var(--accent); }
 .p-meta { font-size: 12.5px; color: var(--faint); margin: -6px 0 12px; }
+
+/* ---- Toast mit Knopf (Rückgängig) ---- */
+#toast.act { pointer-events: auto; display: flex; align-items: center; gap: 14px; }
+#toast button { color: var(--accent-ink); background: var(--accent); font-weight: 700; padding: 6px 11px; border-radius: 9px; font-size: 13.5px; white-space: nowrap; }
+
+/* ---- Motoren / Baureihen: An-/Aus-Schalter (angehakt = wird angezeigt) ---- */
+.tchips { display: flex; flex-wrap: wrap; gap: 7px; }
+.tchip { display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px 7px 7px; border-radius: 12px; background: var(--surface2); border: 1.5px solid var(--line2);
+  font-size: 13.5px; font-weight: 650; color: var(--text); text-align: start; transition: background .12s, opacity .12s; }
+[dir=rtl] .tchip { padding: 7px 7px 7px 11px; }
+.tchip .mk { width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 800;
+  background: var(--good); color: #062014; flex: none; }
+.tchip .tl { display: flex; flex-direction: column; line-height: 1.15; }
+.tchip .tl small { font-size: 10.5px; font-weight: 500; color: var(--muted); }
+.tchip .cnt { font-size: 11.5px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tchip.zero { opacity: .55; }
+.tchip.off { background: transparent; border-style: dashed; color: var(--faint); }
+.tchip.off .tl { text-decoration: line-through; }
+.tchip.off .mk { background: var(--surface3) !important; color: var(--bad); }
+.fl .acts { margin-inline-start: auto; display: inline-flex; gap: 4px; }
+.fl .acts button { font-size: 12px; font-weight: 600; color: var(--accent); padding: 2px 6px; border-radius: 6px; }
+.fsub { font-size: 11.5px; font-weight: 700; color: var(--faint); text-transform: uppercase; letter-spacing: .08em; margin: 8px 0 6px; }
+.fsub:first-child { margin-top: 0; }
+
+/* ---- Meine Ansicht ---- */
+.myview-bar { display: flex; align-items: center; gap: 8px; background: rgba(251,191,36,.08); border: 1px solid rgba(251,191,36,.28); border-radius: 14px; padding: 10px 10px 10px 12px; margin-bottom: 12px; }
+.myview-bar .mvt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.myview-bar .mvt b { color: var(--warn); font-size: 14px; }
+.myview-bar .mvt small { color: var(--muted); font-size: 12px; line-height: 1.3; }
+.myview-bar .btn[disabled] { opacity: .5; }
+.fchip.view { background: transparent; color: var(--warn); border-color: rgba(251,191,36,.45); }
+.fchip.view.on { background: rgba(251,191,36,.16); }
+.box-hint, .sheet-hint { color: var(--muted); font-size: 13.5px; margin: 0 0 10px; line-height: 1.4; }
+
+/* ---- "Solche Autos ausblenden" ---- */
+.hidesim { margin-top: 14px; background: transparent; border: 1px dashed var(--line2); color: var(--muted); font-size: 14px; }
+.hide-opts { display: grid; gap: 8px; }
+.hide-opt { justify-content: space-between; text-align: start; background: var(--surface2); }
+.hide-opt small { color: var(--muted); font-weight: 500; font-size: 12.5px; white-space: nowrap; }
+
+/* ---- Neu: nur passend zu meinen Filtern / alles ---- */
+.feedseg { margin: 8px 0 0; }
+
+/* ---- Einführungs-Tour ---- */
+.tour { position: fixed; inset: 0; z-index: 300; }
+.tour-hole { position: fixed; border-radius: 14px; box-shadow: 0 0 0 9999px rgba(4,6,10,.72); outline: 2px solid var(--accent); outline-offset: 2px;
+  transition: left .28s ease, top .28s ease, width .28s ease, height .28s ease; pointer-events: none; }
+.tour-hole.none { outline: 0; }
+.tour-card { position: fixed; background: var(--surface); border: 1px solid var(--line2); border-radius: 18px; padding: 14px 16px 12px; box-shadow: 0 20px 50px rgba(0,0,0,.55);
+  opacity: 0; transform: translateY(6px); transition: opacity .2s, transform .2s, top .28s ease, left .28s ease; }
+.tour-card.in { opacity: 1; transform: none; }
+.tour-card h3 { margin: 4px 0 6px; font-size: 17px; }
+.tour-card p { margin: 0 0 12px; font-size: 14.5px; line-height: 1.45; color: #d5dae3; }
+.tour-prog { height: 4px; border-radius: 2px; background: var(--surface3); overflow: hidden; margin-bottom: 8px; }
+.tour-prog i { display: block; height: 100%; background: var(--accent); border-radius: 2px; transition: width .25s; }
+.tour-n { font-size: 11.5px; color: var(--faint); font-weight: 600; }
+.tour-btns { display: flex; align-items: center; gap: 8px; }
+.tour-btns .grow { flex: 1; }
+.tour-btns .btn { padding: 9px 14px; }
+.tour-btns .linkbtn { margin: 0; color: var(--muted); font-size: 13.5px; }

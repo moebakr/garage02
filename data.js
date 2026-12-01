@@ -121,6 +121,12 @@
     S.addDupMark = async (carId, dupId) => { const { error } = await sb.from("dup_marks").insert({ car_id: carId, dup_id: dupId }); if (error) throw error; };
     S.removeDupMark = async (carId, dupId) => { const { error } = await sb.from("dup_marks").delete().eq("car_id", carId).eq("dup_id", dupId); if (error) throw error; };
     S.updateMe = async (patch) => { await sb.from("members").update(patch).eq("user_id", S.me.user_id); Object.assign(S.me, patch); };
+    // Persönliche Einstellungen (Meine Ansicht, Filter, Tour gesehen) – kommt mit migration_006
+    S.savePrefs = async (prefs) => {
+      const { error } = await sb.from("members").update({ prefs }).eq("user_id", S.me.user_id);
+      if (error) throw error;
+      S.me.prefs = prefs;
+    };
     // Suchprofil speichern – der PC übernimmt es beim nächsten Durchlauf (alle 5 Minuten)
     S.saveProfile = async (value) => {
       const { data, error } = await sb.from("settings").upsert({ key: "search", value, updated_by: S.me.user_id, updated_at: new Date().toISOString() }).select().single();
@@ -156,7 +162,8 @@
     S.session = async () => ({ user: { id: S.me.user_id } });
     S.signIn = async () => { };
     S.signOut = async () => { };
-    S.loadMembers = async () => { const lang = lsGet("demo-lang-" + S.me.role, null); if (lang) S.me.lang = lang; return S.me; };
+    S.loadMembers = async () => { const lang = lsGet("demo-lang-" + S.me.role, null); if (lang) S.me.lang = lang; S.me.prefs = lsGet("demo-prefs-" + S.me.role, {}); return S.me; };
+    S.savePrefs = async (prefs) => { S.me.prefs = prefs; lsSet("demo-prefs-" + S.me.role, prefs); };
     S.loadAll = async () => {
       if (!base) base = await (await fetch("demo-data.json", { cache: "no-store" })).json();
       const cars = base.cars.map(c => ({ ...c, description: undefined, archived: !!st.archived[c.id] }));
