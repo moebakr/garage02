@@ -127,6 +127,15 @@
       if (error) throw error;
       S.me.prefs = prefs;
     };
+    // Push-Abos dieses Geräts (migration_007)
+    S.savePushSub = async (sub, ua) => {
+      const k = sub.keys || {};
+      const { error } = await sb.from("push_subs").upsert({ user_id: S.me.user_id, endpoint: sub.endpoint, p256dh: k.p256dh, auth: k.auth, ua },
+        { onConflict: "endpoint" });
+      if (error) throw error;
+    };
+    S.deletePushSub = async (endpoint) => { const { error } = await sb.from("push_subs").delete().eq("endpoint", endpoint); if (error) throw error; };
+    S.myPushSubs = async () => { const { data, error } = await sb.from("push_subs").select("id,endpoint,ua,created_at"); if (error) throw error; return data || []; };
     // Suchprofil speichern – der PC übernimmt es beim nächsten Durchlauf (alle 5 Minuten)
     S.saveProfile = async (value) => {
       const { data, error } = await sb.from("settings").upsert({ key: "search", value, updated_by: S.me.user_id, updated_at: new Date().toISOString() }).select().single();
@@ -164,6 +173,9 @@
     S.signOut = async () => { };
     S.loadMembers = async () => { const lang = lsGet("demo-lang-" + S.me.role, null); if (lang) S.me.lang = lang; S.me.prefs = lsGet("demo-prefs-" + S.me.role, {}); return S.me; };
     S.savePrefs = async (prefs) => { S.me.prefs = prefs; lsSet("demo-prefs-" + S.me.role, prefs); };
+    S.savePushSub = async (sub) => { const subs = lsGet("demo-push", []).filter(s => s.endpoint !== sub.endpoint); subs.push({ endpoint: sub.endpoint }); lsSet("demo-push", subs); };
+    S.deletePushSub = async (endpoint) => { lsSet("demo-push", lsGet("demo-push", []).filter(s => s.endpoint !== endpoint)); };
+    S.myPushSubs = async () => lsGet("demo-push", []);
     S.loadAll = async () => {
       if (!base) base = await (await fetch("demo-data.json", { cache: "no-store" })).json();
       const cars = base.cars.map(c => ({ ...c, description: undefined, archived: !!st.archived[c.id] }));

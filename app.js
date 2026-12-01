@@ -1179,6 +1179,8 @@
         ${filterBarHtml((f) => st.data.cars.filter(c => inBase(c, "all", st.radius, f) && !c.severe).length)}
         ${radiusBarHtml((m) => st.data.cars.filter(c => inBase(c, "all", m) && !c.severe).length)}</header>
       <main class="content">
+        ${showPushHint() ? `<div class="push-hint"><div class="ph-ic">🔔</div><div class="ph-tx"><b>${esc(t("push_hint_t"))}</b><span>${esc(t("push_hint_x"))}</span></div>
+          <button class="btn btn-sm btn-primary" id="ph-go">${esc(t("push_setup"))}</button><button class="ph-x" id="ph-x" aria-label="${esc(t("close"))}">×</button></div>` : ""}
         ${shown.map(({ c, why }) => fyCardHtml(c, why)).join("") || `<div class="empty-state">—</div>`}
         ${list.length > shown.length ? `<button class="btn btn-block" id="fymore">${esc(t("show_more"))}</button>` : ""}
       </main>`;
@@ -1187,7 +1189,11 @@
     view.querySelector("#shuffle").onclick = () => { st.fySeed = (Math.random() * 1e9) | 0; st.fyCount = 20; renderForYou(); window.scrollTo(0, 0); };
     const more = view.querySelector("#fymore"); if (more) more.onclick = () => { st.fyCount += 20; const y = window.scrollY; renderForYou(); window.scrollTo(0, y); };
     view.querySelectorAll(".fy-card").forEach(el => el.onclick = () => openDetail(el.dataset.id));
+    const phg = view.querySelector("#ph-go"); if (phg) phg.onclick = () => openPush();
+    const phx = view.querySelector("#ph-x"); if (phx) phx.onclick = () => { savePrefs({ push_hint: 1 }, true); renderForYou(); };
   }
+  // Einmaliger Hinweis oben in "Für dich": Benachrichtigungen einrichten (weg mit ×, oder sobald eingeschaltet)
+  const showPushHint = () => st.pushChecked && !st.pushSub && !st.prefs.push_hint && (pushEnv().supported || pushEnv().iosNeedsInstall);
   // Karten: kurz "Marktwert ↓/–/↑"; Detailansicht (long): mit Euro-Betrag
   function dealHtml(c, long) {
     if (c.deal_pct == null || !c.expected_price || c.price_eur == null) return "";
@@ -1578,6 +1584,9 @@
         <section class="box"><h3>${esc(t("profile_title"))}</h3>
           <div class="plines">${profileLines(currentProfile()).map(([k, v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("")}</div>
           <button class="btn ${canWrite() ? "btn-primary" : ""} btn-block" id="prof" style="margin-top:10px">${esc(canWrite() ? t("profile_edit") : t("profile_view"))}</button></section>
+        <section class="box" id="push-box"><h3>🔔 ${esc(t("push_title"))}</h3><p class="box-hint">${esc(t("push_box_hint"))}</p>
+          <div class="push-state${st.pushSub ? " on" : ""}">${esc(st.pushSub ? t("push_on_here") : t("push_off_here"))}</div>
+          <button class="btn btn-block${st.pushSub ? "" : " btn-primary"}" id="push-open">${esc(st.pushSub ? t("push_settings") : t("push_setup"))}</button></section>
         <section class="box"><h3>★ ${esc(t("myview"))}</h3>${(() => {
           const mv = myView();
           if (!mv) return `<p class="box-hint">${esc(t("myview_none"))}</p><button class="btn btn-block" id="mv-open">${esc(t("myview_setup"))}</button>`;
@@ -1617,6 +1626,7 @@
     view.querySelectorAll("[data-lang]").forEach(b => b.onclick = async () => { st.lang = b.dataset.lang; await S.updateMe({ lang: st.lang }).catch(() => { }); render(); });
     view.querySelector("#prof").onclick = openProfile;
     view.querySelector("#tour-again").onclick = () => startTour();
+    view.querySelector("#push-open").onclick = () => openPush();
     const goFilter = () => { switchTab("foryou"); openFilters(); };
     const mvo = view.querySelector("#mv-open"); if (mvo) mvo.onclick = goFilter;
     const mvl = view.querySelector("#mv-load");
@@ -1635,6 +1645,129 @@
       const box = view.querySelector("#subs"); if (!box) return;
       box.innerHTML = await subsHtml();
       box.querySelectorAll("[data-open]").forEach(b => b.onclick = () => openDetail(b.dataset.open));
+    }
+  }
+
+  // ---------------- Push-Benachrichtigungen ----------------
+  // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
+  // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
+  const PUSH_DEFAULTS = { new: true, engines: ["M54B30", "M57"], price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
+  const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = (p.engines || []).slice(); return p; };
+  const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isStandalone = () => window.navigator.standalone === true || !!(window.matchMedia && matchMedia("(display-mode: standalone)").matches);
+  function pushEnv() {
+    const supported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && !!(window.GARAGE_CONFIG || {}).vapidPublicKey;
+    return { supported, iosNeedsInstall: !supported && isIOS() && !isStandalone(), perm: "Notification" in window ? Notification.permission : "default" };
+  }
+  const b64uToBytes = (s) => Uint8Array.from(atob((s + "===".slice((s.length + 3) % 4)).replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  async function refreshPushSub() {
+    st.pushSub = null;
+    if (!pushEnv().supported) return;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = reg && await reg.pushManager.getSubscription();
+      st.pushSub = sub || null;
+      // Abo bei jedem Start bestätigen (falls es in der Datenbank fehlt)
+      if (sub && Notification.permission === "granted") S.savePushSub(sub.toJSON(), navigator.userAgent.slice(0, 160)).catch(() => { });
+    } catch (e) { console.warn("push", e); }
+  }
+  async function enablePush() {
+    const perm = await Notification.requestPermission();   // muss direkt im Tipp passieren (iPhone)
+    if (perm !== "granted") { toast(t(perm === "denied" ? "push_blocked_short" : "push_denied")); return false; }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(window.GARAGE_CONFIG.vapidPublicKey) });
+    await S.savePushSub(sub.toJSON(), navigator.userAgent.slice(0, 160));
+    st.pushSub = sub;
+    return true;
+  }
+  async function disablePush() {
+    const sub = st.pushSub;
+    if (!sub) return;
+    try { await sub.unsubscribe(); } catch (e) { }
+    await S.deletePushSub(sub.endpoint).catch(() => { });
+    st.pushSub = null;
+  }
+  // Gleiche Regeln wie im Job (push.match_new) – für die Vorschau "wären x Meldungen gewesen"
+  function pushMatch(c, p) {
+    if (!c.eligible || c.severe || c.dup_of || c.manual) return false;
+    if (p.engines.length && !p.engines.includes(c.engine_group)) return false;
+    if (p.price_max && c.price_eur && c.price_eur > p.price_max) return false;
+    if (p.radius && (c.dist_km == null || c.dist_km > p.radius)) return false;
+    if (p.km_max && c.mileage_km && c.mileage_km > p.km_max) return false;
+    if (p.good_deal && c.deal_pct != null && c.deal_pct < -0.08) return false;
+    return true;
+  }
+  function openPush() {
+    const p = pushPrefs();
+    const preview = () => { const since = Date.now() - 7 * 864e5; return st.data.cars.filter(c => c.first_seen && new Date(c.first_seen).getTime() > since && pushMatch(c, p)).length; };
+    const fmt = { price_max: (v) => fmtPrice(v), radius: (v) => v + " km", km_max: (v) => fmtNum(v) + " km" };
+    const row = (label, id, min, max, step) => `<div class="prow"><div class="pl"><span>${esc(label)}</span><b class="num" id="v-${id}">${esc(fmt[id](p[id]))}</b></div>
+      <input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${p[id]}"></div>`;
+    const sw = (k, label, hint) => `<div class="toggle-row"><span>${esc(label)}<small>${esc(hint)}</small></span><button class="switch${p[k] ? " on" : ""}" data-sw="${k}"></button></div>`;
+    const draw = (el) => {
+      const env = pushEnv();
+      const dev = st.pushSub ? `<div class="push-dev on"><b>${esc(t("push_on_here"))}</b>
+            <div class="row"><button class="btn btn-sm" id="pu-test">${esc(t("push_test"))}</button><button class="btn btn-sm" id="pu-off">${esc(t("push_disable"))}</button></div></div>`
+        : env.iosNeedsInstall ? `<div class="push-dev warn">${esc(t("push_ios"))}</div>`
+        : !env.supported ? `<div class="push-dev warn">${esc(t("push_unsupported"))}</div>`
+        : env.perm === "denied" ? `<div class="push-dev warn">${esc(t("push_blocked"))}</div>`
+        : `<div class="push-dev"><button class="btn btn-primary btn-block" id="pu-on">${esc(t("push_enable"))}</button></div>`;
+      el.innerHTML = `<div class="grab"></div><h2>🔔 ${esc(t("push_title"))}</h2>${dev}
+        <div class="pbox">${sw("new", t("push_new"), t("push_new_sw"))}
+          ${p.new ? `<div class="fl">${esc(t("push_engines"))} <small>${esc(p.engines.length ? t("tap_toggle") : t("push_all_engines"))}</small></div>
+          <div class="tchips" id="pu-eng">${GROUPS.map(g => { const on = p.engines.includes(g); return `<button class="tchip${on ? "" : " off"}" data-g="${g}">
+            <i class="mk" ${on ? `style="background:${GROUP_COLOR[g]}"` : ""}>${on ? "✓" : "✕"}</i><span class="tl">${esc(groupName(g))}</span></button>`; }).join("")}</div>
+          ${row(t("push_price"), "price_max", 1000, 5000, 250)}${row(t("push_radius"), "radius", 25, 500, 25)}${row(t("push_km"), "km_max", 100000, 400000, 10000)}
+          ${sw("good_deal", t("push_good"), t("push_good_hint"))}
+          <div class="push-preview" id="pu-prev">${esc(t("push_preview", { n: preview() }))}</div>` : ""}</div>
+        <div class="pbox">${sw("fav", t("push_fav"), t(canWrite() ? "push_fav_hint" : "push_fav_hint_ro"))}</div>
+        <div class="pbox">${sw("quiet", t("push_quiet"), t("push_quiet_hint"))}</div>
+        <p class="p-meta">${esc(t("push_note"))}</p>
+        <div class="d-actions sticky"><button class="btn" id="pu-close">${esc(t("close"))}</button><button class="btn btn-primary" id="pu-save">${esc(t("save"))}</button></div>`;
+      const redraw = () => { const y = el.scrollTop; draw(el); el.scrollTop = y; };
+      el.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { p[b.dataset.sw] = !p[b.dataset.sw]; redraw(); });
+      el.querySelectorAll("[data-g]").forEach(b => b.onclick = () => {
+        const g = b.dataset.g; p.engines = p.engines.includes(g) ? p.engines.filter(x => x !== g) : p.engines.concat([g]); redraw();
+      });
+      ["price_max", "radius", "km_max"].forEach(k => {
+        const r = el.querySelector("#" + k); if (!r) return;
+        r.oninput = () => { p[k] = Number(r.value); el.querySelector("#v-" + k).textContent = fmt[k](p[k]); };
+        r.onchange = () => { el.querySelector("#pu-prev").textContent = t("push_preview", { n: preview() }); };
+      });
+      const on = el.querySelector("#pu-on");
+      if (on) on.onclick = async () => {
+        on.disabled = true;
+        try {
+          if (await enablePush()) { savePrefs({ push: Object.assign({}, p) }, true); toast(t("push_enabled")); }
+        } catch (e) { toast(t("push_err", { e: (e && e.message) || e })); }
+        redraw();
+      };
+      const off = el.querySelector("#pu-off");
+      if (off) off.onclick = async () => { await disablePush(); toast(t("push_disabled")); redraw(); };
+      const tb = el.querySelector("#pu-test");
+      if (tb) tb.onclick = () => { savePrefs({ push: Object.assign({}, p, { test_at: new Date().toISOString() }) }, true); toast(t("push_test_sent")); };
+      el.querySelector("#pu-close").onclick = () => { $sheet.innerHTML = ""; if (st.tab === "more" || st.tab === "foryou") render(); };
+      el.querySelector("#pu-save").onclick = () => {
+        savePrefs({ push: Object.assign({}, st.prefs.push || {}, p) }, true);
+        $sheet.innerHTML = ""; toast(t("push_saved"));
+        if (st.tab === "more" || st.tab === "foryou") render();
+      };
+    };
+    sheet("", draw);
+  }
+  // Aus einer Benachrichtigung (oder einem Link) kommen: ?car=<id> öffnet das Auto, ?tab=…&sort=… den Tab
+  async function openLink(params) {
+    const car = params.get("car"), tab = params.get("tab"), sort = params.get("sort");
+    if (st.detail) closeDetail();
+    $sheet.innerHTML = "";
+    if (tab && ["foryou", "cars", "feed", "more"].includes(tab)) {
+      if (sort && ["offer", "score", "new", "price", "dist", "km"].includes(sort)) { st.sort = sort; st.playlist = "all"; }
+      switchTab(tab);
+    }
+    if (car) {
+      if (!st.idx.car[car]) { try { st.data = await S.loadAll(); buildIndex(); render(); } catch (e) { } }
+      if (st.idx.car[car]) openDetail(car); else toast(t("push_car_missing"));
     }
   }
 
@@ -1680,7 +1813,7 @@
     if (w) s.push({ k: "swipe", tab: "swipe", sel: '.tabbar [data-tab="swipe"]' });
     s.push({ k: "feed", tab: "feed", sel: '.tabbar [data-tab="feed"]' });
     if (w) s.push({ k: "fab", tab: "feed", sel: "#fab" });
-    s.push({ k: "more", tab: "more", sel: '.tabbar [data-tab="more"]' }, { k: "done", tab: "foryou" });
+    s.push({ k: "more", tab: "more", sel: '.tabbar [data-tab="more"]' }, { k: "push", tab: "more", sel: "#push-box" }, { k: "done", tab: "foryou" });
     return s;
   }
   function tourText(k, part) {
@@ -1852,15 +1985,30 @@
         scheduleReload(table === "cars" || table === "events" ? 20000 : 900);
       });
       document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") scheduleReload(); });
-      // ?add=<Link> (z. B. aus einem iPhone-Kurzbefehl im Teilen-Menü)
-      const add = new URLSearchParams(location.search).get("add");
+      // Push: Abo dieses Geräts prüfen (danach Hinweis/Status neu zeichnen); Antippen einer Nachricht bei offener App
+      refreshPushSub().then(() => {
+        st.pushChecked = true;
+        if (["foryou", "more"].includes(st.tab) && !st.detail && !$sheet.innerHTML && !document.getElementById("tour")) { const y = window.scrollY; render(); window.scrollTo(0, y); }
+      });
+      if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => {
+        if (e.data && e.data.type === "open") { try { openLink(new URL(e.data.url).searchParams); } catch (x) { } }
+      });
+      // ?add=<Link> (z. B. aus einem iPhone-Kurzbefehl im Teilen-Menü), ?car=<id> / ?tab=… (aus einer Benachrichtigung)
+      const qs = new URLSearchParams(location.search);
+      const add = qs.get("add");
       if (add && canWrite()) { history.replaceState(null, "", location.pathname); quickAdd(add); }
+      else if (qs.get("car") || qs.get("tab")) {
+        const keep = new URLSearchParams(location.search);
+        ["car", "tab", "sort"].forEach(k => keep.delete(k));
+        history.replaceState(null, "", location.pathname + (keep.toString() ? "?" + keep : ""));
+        openLink(qs);
+      }
       else maybeTour();
     } catch (e) {
       console.error(e);
       $app.innerHTML = `<div class="login"><h1>GARAGE<span>/</span>02</h1><p class="err">${esc(e.message || e)}</p><button class="btn" onclick="location.reload()">↻</button></div>`;
     }
   }
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => { });
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => { });
   boot();
 })();
