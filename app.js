@@ -1651,6 +1651,7 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
+  const APP_VERSION = "g2-v10";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
   const PUSH_DEFAULTS = { new: true, engines: ["M54B30", "M57"], price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
   const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = (p.engines || []).slice(); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -1724,6 +1725,8 @@
         <div class="pbox">${sw("fav", t("push_fav"), t(canWrite() ? "push_fav_hint" : "push_fav_hint_ro"))}</div>
         <div class="pbox">${sw("quiet", t("push_quiet"), t("push_quiet_hint"))}</div>
         <p class="p-meta">${esc(t("push_note"))}</p>
+        <p class="p-meta diag">${esc([APP_VERSION, "Home-Bildschirm: " + (isStandalone() ? "ja" : "nein"), "Push: " + (env.supported ? "ja" : "nein"),
+          "Erlaubnis: " + env.perm, "Abo: " + (st.pushSub ? "ja" : "nein")].join(" · "))}</p>
         <div class="d-actions sticky"><button class="btn" id="pu-close">${esc(t("close"))}</button><button class="btn btn-primary" id="pu-save">${esc(t("save"))}</button></div>`;
       const redraw = () => { const y = el.scrollTop; draw(el); el.scrollTop = y; };
       el.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { p[b.dataset.sw] = !p[b.dataset.sw]; redraw(); });
