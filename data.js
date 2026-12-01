@@ -48,7 +48,7 @@
     }
 
     S.loadAll = async () => {
-      const [cars, ratings, labels, carLabels, comments, events, runs, impressions, dupMarks] = await Promise.all([
+      const [cars, ratings, labels, carLabels, comments, events, runs, impressions, dupMarks, settingsRows] = await Promise.all([
         all("cars", LIST_COLS),
         all("ratings", "car_id,user_id,rating,updated_at"),
         all("labels", "*", { order: "created_at", asc: true }),
@@ -58,8 +58,11 @@
         all("job_runs", "*", { order: "finished_at", limit: 5 }),
         all("impressions", "car_id,user_id,value,at").catch(() => []),
         all("dup_marks", "car_id,dup_id,created_by,created_at").catch(() => []),   // kommt mit migration_004
+        all("settings", "key,value,updated_at,updated_by").catch(() => []),        // kommt mit migration_005
       ]);
-      const res = { cars, ratings, labels, carLabels, comments, events, runs, impressions, dupMarks };
+      const settings = {};
+      settingsRows.forEach(r => settings[r.key] = r);
+      const res = { cars, ratings, labels, carLabels, comments, events, runs, impressions, dupMarks, settings };
       lsSet("garage02-cache", { at: Date.now(), res, me: S.me, members: S.members });
       return res;
     };
@@ -118,10 +121,15 @@
     S.addDupMark = async (carId, dupId) => { const { error } = await sb.from("dup_marks").insert({ car_id: carId, dup_id: dupId }); if (error) throw error; };
     S.removeDupMark = async (carId, dupId) => { const { error } = await sb.from("dup_marks").delete().eq("car_id", carId).eq("dup_id", dupId); if (error) throw error; };
     S.updateMe = async (patch) => { await sb.from("members").update(patch).eq("user_id", S.me.user_id); Object.assign(S.me, patch); };
+    // Suchprofil speichern – der PC übernimmt es beim nächsten Durchlauf (alle 5 Minuten)
+    S.saveProfile = async (value) => {
+      const { data, error } = await sb.from("settings").upsert({ key: "search", value, updated_by: S.me.user_id, updated_at: new Date().toISOString() }).select().single();
+      if (error) throw error; return data;
+    };
 
     S.subscribe = (onChange) => {
       const ch = sb.channel("garage02");
-      ["ratings", "car_labels", "labels", "comments", "cars", "events", "submissions", "impressions", "dup_marks"].forEach(t =>
+      ["ratings", "car_labels", "labels", "comments", "cars", "events", "submissions", "impressions", "dup_marks", "settings"].forEach(t =>
         ch.on("postgres_changes", { event: "*", schema: "public", table: t }, (p) => onChange(t, p)));
       ch.subscribe();
       return () => sb.removeChannel(ch);
@@ -153,8 +161,11 @@
       if (!base) base = await (await fetch("demo-data.json", { cache: "no-store" })).json();
       const cars = base.cars.map(c => ({ ...c, description: undefined, archived: !!st.archived[c.id] }));
       const events = (base.events || []).map((e, i) => ({ ...e, id: i + 1 }));
+      const settings = { status: { key: "status", value: { last_tick: new Date(Date.now() - 120000).toISOString(), tracked: cars.length,
+        today: { day_new: 4, day_new_eligible: 2, day_checked: 120, day_deleted: 3 } } } };
+      if (st.profile) settings.search = st.profile;
       return { cars, ratings: st.ratings, impressions: st.impressions, dupMarks: st.dupMarks, labels: st.labels, carLabels: st.carLabels, comments: st.comments, events,
-        runs: [{ finished_at: base.exported_at, stats: {} }] };
+        runs: [{ finished_at: base.exported_at, stats: {} }], settings };
     };
     S.cached = () => null;
     S.loadCarDetail = async (id) => { const c = base.cars.find(x => x.id === id) || {}; return { description: c.description, desc_history: c.desc_history, features: c.features, legacy: c.legacy }; };
@@ -184,6 +195,7 @@
     S.addDupMark = async (carId, dupId) => { st.dupMarks.push({ car_id: carId, dup_id: dupId, created_by: S.me.user_id, created_at: new Date().toISOString() }); save(); };
     S.removeDupMark = async (carId, dupId) => { st.dupMarks = st.dupMarks.filter(m => !(m.car_id === carId && m.dup_id === dupId)); save(); };
     S.updateMe = async (patch) => { Object.assign(S.me, patch); if (patch.lang) lsSet("demo-lang-" + S.me.role, patch.lang); };
+    S.saveProfile = async (value) => { st.profile = { key: "search", value, updated_by: S.me.user_id, updated_at: new Date().toISOString() }; save(); return st.profile; };
     S.subscribe = () => () => { };
     return S;
   }

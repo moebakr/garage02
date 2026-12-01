@@ -9,7 +9,16 @@
   const GROUP_COLOR = { M54B30: "#5b9bff", M57: "#b49cff", M43: "#2dd4bf", M54B25: "#7cb6ff", M54B22: "#a9cdff", M47: "#d4c6ff", VW16: "#fbbf24", VW18T: "#fb7185" };
   const RATING_COLOR = { 5: "var(--r5)", 4: "var(--r4)", 3: "var(--r3)", 2: "var(--r2)", 1: "var(--r1)" };
   const LABEL_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#64748b"];
-  const DEFAULT_FILTERS = { maxPrice: 5000, tuv: "any", severe: false, showNo: false, source: "all" };
+  const BMW_GROUPS = ["M54B30", "M57", "M43", "M54B25", "M54B22", "M47"], VAG_GROUPS = ["VW16", "VW18T"];
+  // Filter: gelten in "Für dich", "Top" und "Eindruck". Standard: nur BMW.
+  const PRICE_TOP = 5000, KM_TOP = 400000, YEAR_LOW = 1990;
+  const DEFAULT_FILTERS = { make: "bmw", engines: [], series: [], bodies: [], priceMin: 0, priceMax: PRICE_TOP, kmMax: KM_TOP,
+    yearMin: YEAR_LOW, tuv: "any", seller: "all", manualOnly: false, source: "all", severe: false, showNo: false };
+  const loadFilters = () => {
+    const f = Object.assign({}, DEFAULT_FILTERS, JSON.parse(localStorage.getItem("g2-filters3") || "{}"));
+    ["engines", "series", "bodies"].forEach(k => { if (!Array.isArray(f[k])) f[k] = []; });
+    return f;
+  };
   const ICON = {
     spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>',
     trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9 20l1-3h4l1 3"/></svg>',
@@ -30,7 +39,7 @@
     rateWho: "me", rateVal: "all",
     radius: localStorage.getItem("g2-radius") || "near",   // near | r300 | b | c | all
     fySeed: (Math.random() * 1e9) | 0, fyCount: 20, skipped: new Set(),
-    q: "", filters: Object.assign({}, DEFAULT_FILTERS, JSON.parse(localStorage.getItem("g2-filters2") || "{}")),
+    q: "", filters: loadFilters(),
     detail: null, swipeQueue: null, undo: [], lastVisit: null, listScroll: 0,
   };
 
@@ -158,8 +167,10 @@
   }
 
   // ---------------- Filter ----------------
-  function inBase(c, playlist, radius = st.radius) {
-    const f = st.filters;
+  const famOf = (c) => String(c.make || "").toUpperCase() === "BMW" || BMW_GROUPS.includes(c.engine_group) ? "bmw" : "vag";
+  const seriesClass = (c) => ({ E39: "5er", E60: "5er", E61: "5er", E83: "X", E53: "X" })[c.series] || "3er";
+  const sellerClass = (c) => /privat|private/i.test(c.seller_type || "") ? "privat" : c.seller_type ? "haendler" : "unknown";
+  function inBase(c, playlist, radius = st.radius, f = st.filters) {
     if (c.dup_of && st.idx.car[c.dup_of]) return false;
     if (playlist === "archive") return c.archived || isGone(c) || (!c.eligible && !c.manual);
     if (c.archived || isGone(c)) return false;
@@ -167,8 +178,17 @@
     if (playlist === "problems") return !!c.severe;
     if (c.severe && !f.severe) return false;
     if (radius && !inRadius(c, radius)) return false;
-    if (f.maxPrice < 5000 && c.price_eur != null && c.price_eur > f.maxPrice) return false;
+    if (f.make !== "all" && famOf(c) !== f.make) return false;
+    if (f.engines.length && !f.engines.includes(c.engine_group)) return false;
+    if (f.series.length && famOf(c) === "bmw" && !f.series.includes(seriesClass(c))) return false;
+    if (f.bodies.length && !f.bodies.includes(bodyClass(c))) return false;
+    if (f.priceMin > 0 && c.price_eur != null && c.price_eur < f.priceMin) return false;
+    if (f.priceMax < PRICE_TOP && c.price_eur != null && c.price_eur > f.priceMax) return false;
+    if (f.kmMax < KM_TOP && c.mileage_km != null && c.mileage_km > f.kmMax) return false;
+    if (f.yearMin > YEAR_LOW && c.year && c.year < f.yearMin) return false;
     if (f.tuv !== "any") { const l = huLeft(c); if (l == null || l < (f.tuv === "12" ? 12 : 0)) return false; }
+    if (f.seller !== "all" && sellerClass(c) !== f.seller) return false;
+    if (f.manualOnly && c.transmission === "automatik") return false;
     if (f.source !== "all" && c.source !== f.source) return false;
     if (!f.showNo && canWrite() && myRating(c.id) === 1 && playlist !== "unrated") return false;
     return true;
@@ -203,7 +223,60 @@
     }[st.sort] || ((a, b) => 0);
     return list.sort(by);
   }
-  const activeFilterCount = () => Object.keys(DEFAULT_FILTERS).filter(k => st.filters[k] !== DEFAULT_FILTERS[k]).length;
+  const sameVal = (a, b) => Array.isArray(a) ? (Array.isArray(b) && a.length === b.length && a.every(x => b.includes(x))) : a === b;
+  // Zähler am Filter-Knopf: alles außer der Marke (die steht als eigener Umschalter sichtbar oben)
+  const activeFilterCount = () => Object.keys(DEFAULT_FILTERS).filter(k => k !== "make" && !sameVal(st.filters[k], DEFAULT_FILTERS[k])).length;
+  function saveFilters() { localStorage.setItem("g2-filters3", JSON.stringify(st.filters)); }
+
+  // Aktive Filter als Chips mit × (sofort sichtbar, was gerade ausgeblendet wird)
+  function activeChips() {
+    const f = st.filters, out = [];
+    const gname = (g) => t("group_" + g) !== "group_" + g ? t("group_" + g) : g;
+    if (f.engines.length) out.push(["engines", f.engines.map(gname).join(", ")]);
+    if (f.series.length) out.push(["series", f.series.map(s => t("ser_" + s)).join(", ")]);
+    if (f.bodies.length) out.push(["bodies", f.bodies.map(b => t("body_" + b)).join(", ")]);
+    if (f.priceMin > 0) out.push(["priceMin", t("fc_price_from", { n: fmtNum(f.priceMin) })]);
+    if (f.priceMax < PRICE_TOP) out.push(["priceMax", t("fc_price_to", { n: fmtNum(f.priceMax) })]);
+    if (f.kmMax < KM_TOP) out.push(["kmMax", t("fc_km_to", { n: Math.round(f.kmMax / 1000) })]);
+    if (f.yearMin > YEAR_LOW) out.push(["yearMin", t("fc_year_from", { n: f.yearMin })]);
+    if (f.tuv !== "any") out.push(["tuv", f.tuv === "12" ? t("tuv_12") : t("fc_tuv_valid")]);
+    if (f.seller !== "all") out.push(["seller", t("seller_" + f.seller)]);
+    if (f.manualOnly) out.push(["manualOnly", t("fc_manual")]);
+    if (f.source !== "all") out.push(["source", f.source]);
+    if (f.severe) out.push(["severe", t("fc_severe")]);
+    if (f.showNo) out.push(["showNo", t("fc_show_no")]);
+    return out;
+  }
+  // Marken-Umschalter + Filter-Knopf + aktive Filter: oben in Für dich, Top und Eindruck
+  function filterBarHtml(countFn) {
+    const makes = [["bmw", "BMW"], ["vag", t("make_vag")], ["all", t("all")]];
+    const nf = activeFilterCount();
+    const chips = activeChips();
+    return `<div class="fbar"><div class="seg make-seg">${makes.map(([k, l]) => {
+        const n = countFn ? countFn(Object.assign({}, st.filters, { make: k })) : null;
+        return `<button data-make="${k}" class="${st.filters.make === k ? "on" : ""}">${esc(l)}${n != null ? ` <span class="cnt">${n}</span>` : ""}</button>`;
+      }).join("")}</div>
+      <button class="btn btn-sm fbtn${nf ? " on" : ""}" id="filterbtn">${ICON.filter}<span>${esc(t("filters"))}</span>${nf ? `<span class="badge">${nf}</span>` : ""}</button></div>
+      ${chips.length ? `<div class="fchips">${chips.map(([k, l]) => `<button class="fchip" data-clear="${k}">${esc(l)} <b>×</b></button>`).join("")}
+        ${chips.length > 1 ? `<button class="fchip clear" data-clear="*">${esc(t("clear_all"))}</button>` : ""}</div>` : ""}`;
+  }
+  function bindFilterBar(view, rerender) {
+    view.querySelectorAll("[data-make]").forEach(b => b.onclick = () => {
+      st.filters.make = b.dataset.make;
+      // Motor-Auswahl passt evtl. nicht mehr zur Marke
+      st.filters.engines = st.filters.engines.filter(g => b.dataset.make === "all" || (b.dataset.make === "bmw" ? BMW_GROUPS : VAG_GROUPS).includes(g));
+      if (st.playlist !== "all" && GROUPS.includes(st.playlist) && b.dataset.make !== "all" &&
+        !(b.dataset.make === "bmw" ? BMW_GROUPS : VAG_GROUPS).includes(st.playlist)) st.playlist = "all";
+      saveFilters(); st.swipeQueue = null; st.fyCount = 20; rerender(); window.scrollTo(0, 0);
+    });
+    view.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => {
+      const k = b.dataset.clear;
+      if (k === "*") { const make = st.filters.make; st.filters = Object.assign({}, DEFAULT_FILTERS, { make, engines: [], series: [], bodies: [] }); }
+      else st.filters[k] = Array.isArray(DEFAULT_FILTERS[k]) ? [] : DEFAULT_FILTERS[k];
+      saveFilters(); st.swipeQueue = null; rerender();
+    });
+    const fb = view.querySelector("#filterbtn"); if (fb) fb.onclick = () => openFilters(rerender);
+  }
 
   // ---------------- Bausteine ----------------
   function engineChip(c) {
@@ -296,6 +369,21 @@
     const r = (st.data.runs || [])[0];
     return r ? `${t("last_run")}: ${ago(r.finished_at)}` : "";
   }
+  // Herzschlag der Dauer-Suche auf dem PC (alle 5 Minuten)
+  function liveStatus() {
+    const s = st.data && st.data.settings && st.data.settings.status;
+    const v = s && s.value;
+    if (!v || !v.last_tick) return null;
+    const mins = (Date.now() - new Date(v.last_tick).getTime()) / 60000;
+    return { v, mins, on: mins < 15, paused: !!(v.cooldown_until && new Date(v.cooldown_until) > new Date()) };
+  }
+  function liveHtml() {
+    const s = liveStatus();
+    if (!s) return esc(lastRunText());
+    if (s.paused) return `<span class="live warn">● ${esc(t("live_paused"))}</span>`;
+    if (s.on) return `<span class="live on">● ${esc(t("live_on", { t: ago(s.v.last_tick) }))}</span>`;
+    return `<span class="live off">● ${esc(t("live_off", { t: ago(s.v.last_tick) }))}</span>`;
+  }
 
   // ---------------- Umkreis-Umschalter (oben in Für dich / Top / Eindruck) ----------------
   // "Nah" = bis 150 km + die besten Angebote von weiter weg (markiert mit ↗)
@@ -333,17 +421,17 @@
     const view = document.getElementById("view");
     const chips = [["all", t("all")], ["fav", "★ " + t("favorites")]];
     if (canWrite()) chips.push(["unrated", t("unrated")]);
-    GROUPS.forEach(g => chips.push([g, t("group_" + g) !== "group_" + g ? t("group_" + g) : g]));
+    const groupsShown = st.filters.make === "bmw" ? BMW_GROUPS : st.filters.make === "vag" ? VAG_GROUPS : GROUPS;
+    groupsShown.forEach(g => chips.push([g, t("group_" + g) !== "group_" + g ? t("group_" + g) : g]));
     st.data.labels.forEach(l => chips.push(["label:" + l.id, labelName(l), l.color]));
     chips.push(["problems", t("problems")], ["archive", t("archive")]);
     const counts = {};
     chips.forEach(([k]) => counts[k] = visibleCars(k).length);
     const cars = visibleCars();
-    const nf = activeFilterCount();
     view.innerHTML = `<header class="top">
-        <div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${esc(lastRunText())}</div></div>
-        <div class="searchbar"><input class="input" id="q" type="search" placeholder="${esc(t("search"))}" value="${esc(st.q)}">
-          <button class="icon-btn" id="filterbtn" aria-label="${esc(t("filters"))}">${ICON.filter}${nf ? `<span class="badge">${nf}</span>` : ""}</button></div>
+        <div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
+        <div class="searchbar"><input class="input" id="q" type="search" placeholder="${esc(t("search"))}" value="${esc(st.q)}"></div>
+        ${filterBarHtml((f) => st.data.cars.filter(c => inBase(c, "all", st.radius, f) && matchQuery(c, st.q)).length)}
         ${radiusBarHtml((m) => st.data.cars.filter(c => inBase(c, st.playlist, m) && inPlaylist(c, st.playlist) && matchQuery(c, st.q) && rateOk(c)).length)}
         <div class="chips">${chips.filter(([k]) => counts[k] > 0 || ["all", "fav", "unrated"].includes(k) || k === st.playlist).map(([k, lab, col]) =>
           `<button class="chip${st.playlist === k ? " on" : ""}" data-pl="${esc(k)}">${col ? `<i class="dot" style="background:${esc(col)}"></i>` : GROUP_COLOR[k] ? `<i class="dot" style="background:${GROUP_COLOR[k]}"></i>` : ""}${esc(lab)} <span class="cnt">${counts[k]}</span></button>`).join("")}</div>
@@ -358,7 +446,7 @@
     view.querySelector("#sort").onchange = (e) => { st.sort = e.target.value; localStorage.setItem("g2-sort2", st.sort); renderCars(); };
     view.querySelectorAll("[data-rw]").forEach(b => b.onclick = () => { st.rateWho = b.dataset.rw; renderCars(); });
     view.querySelectorAll("[data-rv]").forEach(b => b.onclick = () => { st.rateVal = b.dataset.rv; renderCars(); });
-    view.querySelector("#filterbtn").onclick = openFilters;
+    bindFilterBar(view, renderCars);
     bindRadius(view, renderCars);
     view.querySelectorAll("[data-pl]").forEach(b => b.onclick = () => { st.playlist = b.dataset.pl; localStorage.setItem("g2-playlist", st.playlist); renderCars(); window.scrollTo(0, 0); });
     view.querySelector("#list").onclick = (e) => { const a = e.target.closest(".card"); if (a) openDetail(a.dataset.id); };
@@ -373,24 +461,67 @@
     if (onMount) onMount($sheet.querySelector(".sheet"), close);
     return close;
   }
-  function openFilters() {
-    const f = Object.assign({}, st.filters);
+  // Filter-Fenster: alles auf einer Seite, Auswahl per Antippen, unten "123 Autos anzeigen" mit Live-Zahl
+  function openFilters(after) {
+    const f = JSON.parse(JSON.stringify(st.filters));
+    const count = () => st.data.cars.filter(c => inBase(c, "all", st.radius, f)).length;
+    const gname = (g) => t("group_" + g) !== "group_" + g ? t("group_" + g) : g;
+    const multi = (key, opts) => `<div class="chips wrap" data-multi="${key}">${opts.map(([v, l, col]) =>
+      `<button class="chip${f[key].includes(v) ? " on" : ""}" data-v="${esc(v)}">${col ? `<i class="dot" style="background:${col}"></i>` : ""}${esc(l)}</button>`).join("")}</div>`;
+    const seg = (key, opts) => `<div class="seg" data-k="${key}">${opts.map(([v, l]) => `<button data-v="${esc(v)}" class="${String(f[key]) === String(v) ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+    const range = (id, min, max, step, val) => `<div class="range-row"><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"></div>`;
+    const txt = {
+      priceMin: () => f.priceMin > 0 ? fmtPrice(f.priceMin) : t("any_value"),
+      priceMax: () => f.priceMax < PRICE_TOP ? fmtPrice(f.priceMax) : t("any_value"),
+      kmMax: () => f.kmMax < KM_TOP ? fmtNum(f.kmMax) + " km" : t("any_value"),
+      yearMin: () => f.yearMin > YEAR_LOW ? String(f.yearMin) : t("any_value"),
+    };
     const draw = (el) => {
+      const groups = f.make === "bmw" ? BMW_GROUPS : f.make === "vag" ? VAG_GROUPS : GROUPS;
       el.innerHTML = `<div class="grab"></div><h2>${esc(t("filters"))}</h2>
-        <div class="field"><span>${esc(t("max_price"))}: <b class="num" id="pv">${esc(fmtPrice(f.maxPrice))}</b></span>
-          <div class="range-row"><input type="range" min="1000" max="5000" step="250" value="${f.maxPrice}" id="pr"></div></div>
-        <div class="field"><span>${esc(t("tuv"))}</span><div class="seg" data-k="tuv">
-          <button data-v="any" class="${f.tuv === "any" ? "on" : ""}">${esc(t("tuv_any"))}</button><button data-v="valid" class="${f.tuv === "valid" ? "on" : ""}">${esc(t("tuv_valid"))}</button><button data-v="12" class="${f.tuv === "12" ? "on" : ""}">${esc(t("tuv_12"))}</button></div></div>
-        <div class="field"><span>${esc(t("source"))}</span><div class="seg" data-k="source">
-          ${[["all", t("all")], ["kleinanzeigen", "Kleinanz."], ["mobile.de", "mobile"], ["autoscout24", "Scout24"]].map(([v, l]) => `<button data-v="${v}" class="${f.source === v ? "on" : ""}">${esc(l)}</button>`).join("")}</div></div>
+        <div class="fsec"><div class="fl">${esc(t("f_make"))}</div>${seg("make", [["bmw", "BMW"], ["vag", t("make_vag")], ["all", t("all")]])}</div>
+        <div class="fsec"><div class="fl">${esc(t("f_engine"))} <small>${esc(t("multi_hint"))}</small></div>${multi("engines", groups.map(g => [g, gname(g), GROUP_COLOR[g]]))}</div>
+        ${f.make !== "vag" ? `<div class="fsec"><div class="fl">${esc(t("f_series"))}</div>${multi("series", [["3er", t("ser_3er")], ["5er", t("ser_5er")], ["X", t("ser_X")]])}</div>` : ""}
+        <div class="fsec"><div class="fl">${esc(t("f_body"))}</div>${multi("bodies", [["limo", t("body_limo")], ["touring", t("body_touring")], ["coupe", t("body_coupe")], ["cabrio", t("body_cabrio")]])}</div>
+        <div class="fsec"><div class="fl">${esc(t("f_price"))}</div>
+          <div class="two"><div><small>${esc(t("from"))} <b class="num" id="v-priceMin">${esc(txt.priceMin())}</b></small>${range("priceMin", 0, 4000, 250, f.priceMin)}</div>
+          <div><small>${esc(t("to"))} <b class="num" id="v-priceMax">${esc(txt.priceMax())}</b></small>${range("priceMax", 1000, PRICE_TOP, 250, f.priceMax)}</div></div></div>
+        <div class="fsec"><div class="fl">${esc(t("f_km"))} <b class="num" id="v-kmMax">${esc(txt.kmMax())}</b></div>${range("kmMax", 100000, KM_TOP, 10000, f.kmMax)}</div>
+        <div class="fsec"><div class="fl">${esc(t("f_year"))} <b class="num" id="v-yearMin">${esc(txt.yearMin())}</b></div>${range("yearMin", YEAR_LOW, 2012, 1, f.yearMin)}</div>
+        <div class="fsec"><div class="fl">${esc(t("tuv"))}</div>${seg("tuv", [["any", t("tuv_any")], ["valid", t("tuv_valid")], ["12", t("tuv_12")]])}</div>
+        <div class="fsec"><div class="fl">${esc(t("f_seller"))}</div>${seg("seller", [["all", t("all")], ["privat", t("seller_privat")], ["haendler", t("seller_haendler")]])}</div>
+        <div class="fsec"><div class="fl">${esc(t("source"))}</div>${seg("source", [["all", t("all")], ["kleinanzeigen", "Kleinanz."], ["mobile.de", "mobile"], ["autoscout24", "Scout24"]])}</div>
+        <div class="toggle-row"><span>${esc(t("fc_manual"))}</span><button class="switch${f.manualOnly ? " on" : ""}" data-sw="manualOnly"></button></div>
         <div class="toggle-row"><span>${esc(t("show_severe"))}</span><button class="switch${f.severe ? " on" : ""}" data-sw="severe"></button></div>
         ${canWrite() ? `<div class="toggle-row"><span>${esc(t("show_no"))}</span><button class="switch${f.showNo ? " on" : ""}" data-sw="showNo"></button></div>` : ""}
-        <div class="d-actions"><button class="btn" id="fr">${esc(t("reset"))}</button><button class="btn btn-primary" id="fa">${esc(t("apply"))}</button></div>`;
-      el.querySelectorAll(".seg").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => { f[s.dataset.k] = b.dataset.v; draw(el); }));
-      el.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { f[b.dataset.sw] = !f[b.dataset.sw]; draw(el); });
-      const pr = el.querySelector("#pr"); pr.oninput = () => { f.maxPrice = Number(pr.value); el.querySelector("#pv").textContent = fmtPrice(f.maxPrice); };
-      el.querySelector("#fr").onclick = () => { Object.assign(f, DEFAULT_FILTERS); draw(el); };
-      el.querySelector("#fa").onclick = () => { st.filters = f; localStorage.setItem("g2-filters2", JSON.stringify(f)); $sheet.innerHTML = ""; render(); };
+        <div class="d-actions sticky"><button class="btn" id="fr">${esc(t("reset"))}</button><button class="btn btn-primary" id="fa">${esc(t("show_n", { n: count() }))}</button></div>`;
+      const upd = () => { el.querySelector("#fa").textContent = t("show_n", { n: count() }); };
+      el.querySelectorAll("[data-k]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => {
+        f[s.dataset.k] = b.dataset.v;
+        if (s.dataset.k === "make") { f.engines = f.engines.filter(g => b.dataset.v === "all" || (b.dataset.v === "bmw" ? BMW_GROUPS : VAG_GROUPS).includes(g)); if (b.dataset.v === "vag") f.series = []; }
+        const y = el.scrollTop; draw(el); el.scrollTop = y;
+      }));
+      el.querySelectorAll("[data-multi]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => {
+        const arr = f[s.dataset.multi], v = b.dataset.v;
+        f[s.dataset.multi] = arr.includes(v) ? arr.filter(x => x !== v) : arr.concat([v]);
+        b.classList.toggle("on"); upd();
+      }));
+      el.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { f[b.dataset.sw] = !f[b.dataset.sw]; b.classList.toggle("on"); upd(); });
+      ["priceMin", "priceMax", "kmMax", "yearMin"].forEach(k => {
+        const r = el.querySelector("#" + k);
+        r.oninput = () => {
+          f[k] = Number(r.value);
+          if (k === "priceMin" && f.priceMax < PRICE_TOP && f.priceMin >= f.priceMax) { f.priceMax = Math.min(PRICE_TOP, f.priceMin + 250); el.querySelector("#priceMax").value = f.priceMax; el.querySelector("#v-priceMax").textContent = txt.priceMax(); }
+          if (k === "priceMax" && f.priceMin >= f.priceMax) { f.priceMin = Math.max(0, f.priceMax - 250); el.querySelector("#priceMin").value = f.priceMin; el.querySelector("#v-priceMin").textContent = txt.priceMin(); }
+          el.querySelector("#v-" + k).textContent = txt[k](); upd();
+        };
+      });
+      el.querySelector("#fr").onclick = () => { Object.assign(f, JSON.parse(JSON.stringify(DEFAULT_FILTERS))); draw(el); };
+      el.querySelector("#fa").onclick = () => {
+        st.filters = f; saveFilters(); st.swipeQueue = null; st.fyCount = 20; $sheet.innerHTML = "";
+        if (st.playlist !== "all" && GROUPS.includes(st.playlist) && f.engines.length) st.playlist = "all";
+        (after || render)(); window.scrollTo(0, 0);
+      };
     };
     sheet("", (el) => draw(el));
   }
@@ -863,14 +994,17 @@
     const shown = list.slice(0, st.fyCount);
     const model = canWrite() ? prefModel(me().user_id) : { count: 0 };
     view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div>
-        <button class="btn btn-sm" id="shuffle" style="margin-inline-start:auto">↻ ${esc(t("reshuffle"))}</button></div>
+        <div class="top-meta">${liveHtml()}</div>
+        <button class="icon-btn" id="shuffle" style="margin-inline-start:8px;width:38px;height:38px;font-size:18px" aria-label="${esc(t("reshuffle"))}" title="${esc(t("reshuffle"))}">↻</button></div>
         <div class="fy-sub">${esc(canWrite() ? (model.count < 10 ? t("fy_learning", { n: model.count }) : t("fy_learned", { n: model.count })) : t("fy_readonly"))}</div>
+        ${filterBarHtml((f) => st.data.cars.filter(c => inBase(c, "all", st.radius, f) && !c.severe).length)}
         ${radiusBarHtml((m) => st.data.cars.filter(c => inBase(c, "all", m) && !c.severe).length)}</header>
       <main class="content">
         ${shown.map(({ c, why }) => fyCardHtml(c, why)).join("") || `<div class="empty-state">—</div>`}
         ${list.length > shown.length ? `<button class="btn btn-block" id="fymore">${esc(t("show_more"))}</button>` : ""}
       </main>`;
     bindRadius(view, renderForYou);
+    bindFilterBar(view, renderForYou);
     view.querySelector("#shuffle").onclick = () => { st.fySeed = (Math.random() * 1e9) | 0; st.fyCount = 20; renderForYou(); window.scrollTo(0, 0); };
     const more = view.querySelector("#fymore"); if (more) more.onclick = () => { st.fyCount += 20; const y = window.scrollY; renderForYou(); window.scrollTo(0, y); };
     view.querySelectorAll(".fy-card").forEach(el => el.onclick = () => openDetail(el.dataset.id));
@@ -919,6 +1053,7 @@
     view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div>
         <div class="top-meta">${esc(t("imp_count", { n: done }))}</div></div>
         <div class="fy-sub">${esc(t("imp_hint"))}</div>
+        ${filterBarHtml((f) => st.data.cars.filter(c => inBase(c, "unrated", st.radius, f) && myRating(c.id) == null && myImpression(c.id) == null).length)}
         ${radiusBarHtml((m) => st.data.cars.filter(c => inBase(c, "unrated", m) && myRating(c.id) == null && myImpression(c.id) == null).length)}</header>
       <main class="content" style="padding-bottom:0">
         ${ids.length ? `<div class="swipe-wrap">${ids.slice().reverse().map((id, i) => swipeCardHtml(st.idx.car[id], i === 0 && ids.length > 1)).join("")}</div>
@@ -931,6 +1066,7 @@
         </div><div class="swipe-hint">${esc(t("swipe_hint"))}</div>` : `<div class="empty-state">${esc(t("swipe_empty"))}</div>`}
       </main>`;
     bindRadius(view, renderSwipe);
+    bindFilterBar(view, renderSwipe);
     if (!ids.length) return;
     const top = view.querySelector(".swipe-card:last-child");
     attachSwipe(top, ids[0]);
@@ -1057,7 +1193,7 @@
         ${img ? `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(img)}" alt="">` : `<div class="ph"></div>`}
         <div class="tx"><b>${esc(carTitle(c))} · <span class="num">${esc(fmtPrice(c.price_eur))}</span></b><span>${esc(line)}</span></div></div>`;
     });
-    view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${esc(lastRunText())}</div></div></header>
+    view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div></header>
       <main class="content">${html || `<div class="empty-state">${esc(t("feed_empty"))}</div>`}</main>`;
     view.querySelectorAll(".feed-item").forEach(f => f.onclick = () => openDetail(f.dataset.id));
   }
@@ -1134,12 +1270,134 @@
     });
   }
 
+  // ---------------- Suchkriterien (Suchprofil) ----------------
+  // Liegt in Supabase (settings/search). Der PC liest es alle 5 Minuten, sucht danach und bewertet alles neu.
+  // Gleiche Standardwerte wie job/garage/profile.py
+  const PROFILE_DEFAULTS = {
+    version: 1, ideal_price: 2000, exclude_severe: true,
+    bmw: { on: true, allow_5x: true, price_min: 800, price_max: 4000, radius: 300, km_max: 300000, year_min: 1993 },
+    fav: { engines: ["M54B30", "M57"], price_max: 5000, radius: 500, km_max: 350000 },
+    vag: { on: true, automatic: true, price_min: 800, price_max: 4000, radius: 150, km_max: 250000, year_min: 2000 },
+    engines: { M54B30: true, M57: true, M43: true, M54B25: true, M54B22: true, M47: true, VW16: true, VW18T: true },
+  };
+  function currentProfile() {
+    const s = st.data && st.data.settings && st.data.settings.search;
+    const v = (s && s.value) || {};
+    const p = JSON.parse(JSON.stringify(PROFILE_DEFAULTS));
+    Object.keys(v).forEach(k => { if (v[k] && typeof v[k] === "object" && !Array.isArray(v[k]) && p[k]) Object.assign(p[k], v[k]); else p[k] = v[k]; });
+    return p;
+  }
+  const kmT = (n) => Math.round(n / 1000) + " Tkm";
+  function profileLines(p) {
+    const gname = (g) => t("group_" + g) !== "group_" + g ? t("group_" + g) : g;
+    const lim = (x) => [x.price_min ? `${fmtNum(x.price_min)}–${fmtNum(x.price_max)} €` : t("fc_price_to", { n: fmtNum(x.price_max) }),
+      t("p_upto_km", { n: x.radius }), t("fc_km_to", { n: Math.round(x.km_max / 1000) }), x.year_min ? t("fc_year_from", { n: x.year_min }) : ""].filter(Boolean).join(" · ");
+    const offB = BMW_GROUPS.filter(g => p.engines[g] === false).map(gname), offV = VAG_GROUPS.filter(g => p.engines[g] === false).map(gname);
+    return [
+      ["BMW", p.bmw.on ? lim(p.bmw) + (p.bmw.allow_5x ? " · " + t("p_5x_short") : "") + (offB.length ? " · " + t("p_without", { x: offB.join(", ") }) : "") : t("p_off")],
+      [t("p_fav") + (p.fav.engines.length ? " (" + p.fav.engines.map(gname).join(", ") + ")" : ""),
+        p.fav.engines.length ? [t("fc_price_to", { n: fmtNum(p.fav.price_max) }), t("p_upto_km", { n: p.fav.radius }), t("fc_km_to", { n: Math.round(p.fav.km_max / 1000) })].join(" · ") : "–"],
+      [t("make_vag"), p.vag.on ? lim(p.vag) + (p.vag.automatic ? "" : " · " + t("fc_manual")) + (offV.length ? " · " + t("p_without", { x: offV.join(", ") }) : "") : t("p_off")],
+      [t("p_general"), t("p_ideal", { n: fmtNum(p.ideal_price) }) + (p.exclude_severe ? " · " + t("p_no_severe_short") : "")],
+    ];
+  }
+  function openProfile() {
+    const p = currentProfile();
+    const ro = !canWrite();
+    const get = (path) => path.split(".").reduce((o, k) => o[k], p);
+    const set = (path, v) => { const ks = path.split("."); ks.slice(0, -1).reduce((o, k) => o[k], p)[ks[ks.length - 1]] = v; };
+    const fmt = {
+      eur: (n) => fmtPrice(n), km: (n) => t("p_upto_km", { n }), tkm: (n) => kmT(n), year: (n) => String(n),
+      eurmin: (n) => n > 0 ? fmtPrice(n) : t("any_value"),
+    };
+    const row = (label, path, min, max, step, f) => `<div class="prow"><div class="pl"><span>${esc(label)}</span><b class="num" data-out="${path}">${esc(fmt[f](get(path)))}</b></div>
+      <input type="range" data-path="${path}" data-fmt="${f}" min="${min}" max="${max}" step="${step}" value="${get(path)}" ${ro ? "disabled" : ""}></div>`;
+    const sw = (label, path, hint) => `<div class="toggle-row"><span>${esc(label)}${hint ? `<small>${esc(hint)}</small>` : ""}</span><button class="switch${get(path) ? " on" : ""}" data-swp="${path}" ${ro ? "disabled" : ""}></button></div>`;
+    const engChips = (groups, mode) => `<div class="chips wrap">${groups.map(g => {
+      const on = mode === "fav" ? p.fav.engines.includes(g) : p.engines[g] !== false;
+      return `<button class="chip${on ? " on" : ""}" data-eng="${g}" data-mode="${mode}" ${ro ? "disabled" : ""}><i class="dot" style="background:${GROUP_COLOR[g]}"></i>${esc(t("group_" + g) !== "group_" + g ? t("group_" + g) : g)}</button>`;
+    }).join("")}</div>`;
+    const s = st.data.settings && st.data.settings.search;
+    const who = s && s.updated_by ? (S.members.find(m => m.user_id === s.updated_by) || {}).name : null;
+    sheet("", (el, close) => {
+      const draw = () => {
+        el.innerHTML = `<div class="grab"></div><h2>${esc(t("profile_title"))}</h2>
+          <p class="qa-hint" style="margin:0 0 12px">${esc(t("profile_hint"))}</p>
+          ${s && s.updated_at ? `<p class="p-meta">${esc(t("profile_changed", { t: ago(s.updated_at) }))}${who ? " · " + esc(who) : ""}</p>` : ""}
+          <section class="pbox"><h3>BMW</h3>
+            ${sw(t("p_search_bmw"), "bmw.on")}
+            ${p.bmw.on ? `${row(t("p_price_min"), "bmw.price_min", 0, 3000, 100, "eurmin")}${row(t("p_price_max"), "bmw.price_max", 1500, 8000, 250, "eur")}
+            ${row(t("p_radius"), "bmw.radius", 50, 600, 25, "km")}${row(t("p_km_max"), "bmw.km_max", 100000, 450000, 10000, "tkm")}
+            ${row(t("p_year_min"), "bmw.year_min", 1990, 2010, 1, "year")}
+            ${sw(t("p_allow_5x"), "bmw.allow_5x", t("p_allow_5x_hint"))}
+            <div class="fl">${esc(t("p_engines"))}</div>${engChips(BMW_GROUPS, "on")}` : ""}
+          </section>
+          ${p.bmw.on ? `<section class="pbox"><h3>${esc(t("p_fav"))}</h3><p class="qa-hint" style="margin:0 0 8px">${esc(t("p_fav_hint"))}</p>
+            ${engChips(BMW_GROUPS, "fav")}
+            ${p.fav.engines.length ? `${row(t("p_price_max"), "fav.price_max", 1500, 10000, 250, "eur")}${row(t("p_radius"), "fav.radius", 50, 800, 25, "km")}${row(t("p_km_max"), "fav.km_max", 100000, 500000, 10000, "tkm")}` : ""}
+          </section>` : ""}
+          <section class="pbox"><h3>${esc(t("make_vag"))}</h3>
+            ${sw(t("p_search_vag"), "vag.on")}
+            ${p.vag.on ? `${row(t("p_price_min"), "vag.price_min", 0, 3000, 100, "eurmin")}${row(t("p_price_max"), "vag.price_max", 1500, 8000, 250, "eur")}
+            ${row(t("p_radius"), "vag.radius", 50, 600, 25, "km")}${row(t("p_km_max"), "vag.km_max", 100000, 450000, 10000, "tkm")}
+            ${row(t("p_year_min"), "vag.year_min", 1990, 2010, 1, "year")}
+            ${sw(t("p_automatic"), "vag.automatic")}
+            <div class="fl">${esc(t("p_engines"))}</div>${engChips(VAG_GROUPS, "on")}` : ""}
+          </section>
+          <section class="pbox"><h3>${esc(t("p_general"))}</h3>
+            ${row(t("p_ideal_price"), "ideal_price", 1000, 5000, 250, "eur")}
+            ${sw(t("p_no_severe"), "exclude_severe", t("p_no_severe_hint"))}
+          </section>
+          <div class="d-actions sticky">${ro ? `<button class="btn btn-block" id="pc">${esc(t("close"))}</button>` :
+            `<button class="btn" id="pd">${esc(t("p_defaults"))}</button><button class="btn btn-primary" id="ps">${esc(t("save"))}</button>`}</div>`;
+        el.querySelectorAll("input[data-path]").forEach(r => r.oninput = () => {
+          set(r.dataset.path, Number(r.value));
+          el.querySelector(`[data-out="${r.dataset.path}"]`).textContent = fmt[r.dataset.fmt](Number(r.value));
+        });
+        el.querySelectorAll("[data-swp]").forEach(b => b.onclick = () => { set(b.dataset.swp, !get(b.dataset.swp)); const y = el.scrollTop; draw(); el.scrollTop = y; });
+        el.querySelectorAll("[data-eng]").forEach(b => b.onclick = () => {
+          const g = b.dataset.eng;
+          if (b.dataset.mode === "fav") p.fav.engines = p.fav.engines.includes(g) ? p.fav.engines.filter(x => x !== g) : p.fav.engines.concat([g]);
+          else p.engines[g] = p.engines[g] === false;
+          const y = el.scrollTop; draw(); el.scrollTop = y;
+        });
+        const pc = el.querySelector("#pc"); if (pc) pc.onclick = close;
+        const pd = el.querySelector("#pd"); if (pd) pd.onclick = () => { Object.assign(p, JSON.parse(JSON.stringify(PROFILE_DEFAULTS))); draw(); };
+        const ps = el.querySelector("#ps");
+        if (ps) ps.onclick = async () => {
+          if (p.bmw.price_min >= p.bmw.price_max || p.vag.price_min >= p.vag.price_max) { toast(t("p_err_price")); return; }
+          ps.disabled = true;
+          try {
+            const row = await S.saveProfile(p);
+            st.data.settings = st.data.settings || {};
+            st.data.settings.search = row || { key: "search", value: p, updated_at: new Date().toISOString(), updated_by: me().user_id };
+            close(); toast(t("profile_saved")); render();
+          } catch (e) { ps.disabled = false; fail(e); }
+        };
+      };
+      draw();
+    });
+  }
+
   // ---------------- Mehr ----------------
   async function renderMore() {
     const view = document.getElementById("view");
     const run = (st.data.runs || [])[0];
     view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${esc(me().name)}${canWrite() ? "" : " · " + esc(t("read_only"))}</div></div></header>
       <main class="content">
+        <section class="box"><h3>${esc(t("profile_title"))}</h3>
+          <div class="plines">${profileLines(currentProfile()).map(([k, v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("")}</div>
+          <button class="btn ${canWrite() ? "btn-primary" : ""} btn-block" id="prof" style="margin-top:10px">${esc(canWrite() ? t("profile_edit") : t("profile_view"))}</button></section>
+        <section class="box"><h3>${esc(t("live_title"))}</h3>${(() => {
+          const s = liveStatus();
+          if (!s) return `<div style="font-size:14px;color:var(--muted)">${esc(t("live_never"))}</div>`;
+          const td = s.v.today || {};
+          return `<div style="font-size:14px">${liveHtml()}</div>
+            <div class="stats3"><div><b class="num">${esc(td.day_new_eligible ?? 0)}</b><small>${esc(t("live_new"))}</small></div>
+              <div><b class="num">${esc(td.day_checked ?? 0)}</b><small>${esc(t("live_checked"))}</small></div>
+              <div><b class="num">${esc(td.day_deleted ?? 0)}</b><small>${esc(t("live_deleted"))}</small></div></div>
+            <div style="font-size:12.5px;color:var(--muted)">${esc(t("live_hint", { n: s.v.tracked ?? "–" }))}</div>`;
+        })()}</section>
         ${canWrite() ? `<section class="box"><h3>${esc(t("add_link"))}</h3>
           <p style="color:var(--muted);font-size:13.5px;margin:0 0 10px">${esc(t("qa_hint"))}</p>
           <button class="btn btn-primary btn-block" id="qa-open">＋ ${esc(t("qa_title"))}</button>
@@ -1155,6 +1413,7 @@
         <button class="btn btn-block" id="logout" style="margin-top:16px;color:var(--bad)">${esc(t("logout"))}</button>
       </main>`;
     view.querySelectorAll("[data-lang]").forEach(b => b.onclick = async () => { st.lang = b.dataset.lang; await S.updateMe({ lang: st.lang }).catch(() => { }); render(); });
+    view.querySelector("#prof").onclick = openProfile;
     view.querySelector("#logout").onclick = async () => { await S.signOut(); location.reload(); };
     const qo = view.querySelector("#qa-open");
     if (qo) { qo.onclick = () => quickAdd(); drawSubs(); }
@@ -1185,7 +1444,8 @@
 
   // ---------------- Start ----------------
   let reloadTimer = null;
-  function scheduleReload() {
+  function scheduleReload(delay = 900) {
+    if (reloadTimer && delay > 900) return;   // ein Nachladen ist schon geplant
     clearTimeout(reloadTimer);
     reloadTimer = setTimeout(async () => {
       try {
@@ -1194,7 +1454,8 @@
         if (st.detail) drawDetail(true);
         else if (st.tab !== "swipe" && !$sheet.innerHTML) { const y = window.scrollY; render(); window.scrollTo(0, y); }
       } catch (e) { console.warn(e); }
-    }, 900);
+      reloadTimer = null;
+    }, delay);
   }
   async function boot() {
     st.lang = localStorage.getItem("g2-lang") || "de";
@@ -1219,7 +1480,16 @@
           if (n && n.status === "done" && n.created_by === me().user_id && n.car_id) { st.readyCar = n.car_id; scheduleReload(); }
           return;
         }
-        scheduleReload();
+        if (table === "settings") {
+          // Status der Dauer-Suche / geändertes Suchprofil: nur diese Zeile übernehmen, nicht alles neu laden
+          const n = p && p.new;
+          if (n && n.key) { st.data.settings = st.data.settings || {}; st.data.settings[n.key] = n; }
+          const meta = document.querySelector(".top-meta");
+          if (meta && n && n.key === "status" && st.tab !== "more") meta.innerHTML = liveHtml();
+          return;
+        }
+        // Änderungen der Dauer-Suche kommen alle paar Minuten -> gesammelt nachladen
+        scheduleReload(table === "cars" || table === "events" ? 20000 : 900);
       });
       document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") scheduleReload(); });
       // ?add=<Link> (z. B. aus einem iPhone-Kurzbefehl im Teilen-Menü)
