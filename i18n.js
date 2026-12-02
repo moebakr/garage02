@@ -633,3 +633,10 @@ Object.assign(window.I18N.ar, {
   tour_push_t: "🔔 الإشعارات",
   tour_push_x: "احصل على إشعار عند ظهور سيارة ممتازة أو عند انخفاض سعر سيارة مفضلة. فعّلها هنا واختر: المحركات، السعر، المسافة.",
 });
+// M57-Varianten (Dezember 2026): Sammel-Playlist und "alle Varianten ausblenden"
+Object.assign(window.I18N.de, {
+  group_M57: "M57 alle", all_of: "{x} (alle Varianten)",
+});
+Object.assign(window.I18N.ar, {
+  group_M57: "M57 الكل", all_of: "{x} (كل الإصدارات)",
+});

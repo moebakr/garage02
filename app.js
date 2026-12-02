@@ -5,11 +5,21 @@
   const $sheet = document.getElementById("sheet-root");
 
   // ---------------- Konstanten ----------------
-  const GROUPS = ["M54B30", "M57", "M43", "M54B25", "M54B22", "M47", "VW16", "VW18T"];
-  const GROUP_COLOR = { M54B30: "#5b9bff", M57: "#b49cff", M43: "#2dd4bf", M54B25: "#7cb6ff", M54B22: "#a9cdff", M47: "#d4c6ff", VW16: "#fbbf24", VW18T: "#fb7185" };
+  // M57 ist wie der M54 in Varianten aufgeteilt (job/garage/config.py). "M57" allein = Sammelname für alle Varianten
+  // (ältere Filter, Ansichten, Push-Einstellungen und die Playlist "M57 alle").
+  const M57_VARIANTS = ["M57D30O2", "M57D30O1", "M57D30U2", "M57D30O0", "M57D25O1", "M57D25O0"];
+  const GROUP_ALIAS = { M57: M57_VARIANTS };
+  const expandGroups = (arr) => { const out = []; (arr || []).forEach(g => (GROUP_ALIAS[g] || [g]).forEach(x => { if (!out.includes(x)) out.push(x); })); return out; };
+  const baseGroup = (g) => M57_VARIANTS.includes(g) ? "M57" : g;
+  const BMW_GROUPS = ["M54B30"].concat(M57_VARIANTS, ["M43", "M54B25", "M54B22", "M47"]), VAG_GROUPS = ["VW16", "VW18T"];
+  const GROUPS = BMW_GROUPS.concat(VAG_GROUPS);
+  const GROUP_COLOR = { M54B30: "#5b9bff", M57D30O2: "#a78bfa", M57D30O1: "#b49cff", M57D30U2: "#c39bff", M57D30O0: "#9d8cff",
+    M57D25O1: "#dcb4ff", M57D25O0: "#ecc9ff", M57: "#b49cff", M43: "#2dd4bf", M54B25: "#7cb6ff", M54B22: "#a9cdff", M47: "#d4c6ff", VW16: "#fbbf24", VW18T: "#fb7185" };
+  // Leistung als Unterzeile an den Motor-Schaltern (Filter, Push)
+  const GROUP_SUB = { M54B30: "231 PS", M57D30O2: "231–235 PS", M57D30O1: "204–218 PS", M57D30U2: "197 PS", M57D30O0: "184–193 PS",
+    M57D25O1: "177 PS · 2,5 l", M57D25O0: "163 PS · 2,5 l", M43: "102–118 PS", M54B25: "192 PS", M54B22: "170 PS", M47: "115–150 PS" };
   const RATING_COLOR = { 5: "var(--r5)", 4: "var(--r4)", 3: "var(--r3)", 2: "var(--r2)", 1: "var(--r1)" };
   const LABEL_COLORS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#14b8a6", "#3b82f6", "#6366f1", "#a855f7", "#ec4899", "#64748b"];
-  const BMW_GROUPS = ["M54B30", "M57", "M43", "M54B25", "M54B22", "M47"], VAG_GROUPS = ["VW16", "VW18T"];
   // Filter: gelten in "Für dich", "Top" und "Eindruck". Standard: nur BMW.
   const PRICE_TOP = 5000, KM_TOP = 400000, YEAR_LOW = 1990;
   // Baureihen / Modelle (Filter "Baureihe"): Reihenfolge = Anzeige im Filter
@@ -31,6 +41,7 @@
   function normFilters(raw) {
     const f = Object.assign({}, DEFAULT_FILTERS, raw || {});
     ARRAY_KEYS.forEach(k => { f[k] = Array.isArray(f[k]) ? f[k].slice() : []; });
+    f.hideEngines = expandGroups(f.hideEngines);   // altes "M57 ausblenden" = alle M57-Varianten
     Object.keys(f).forEach(k => { if (!(k in DEFAULT_FILTERS)) delete f[k]; });
     return f;
   }
@@ -40,7 +51,7 @@
     const old = raw ? null : read("g2-filters3");
     if (old) {   // alte Fassung: "nur diese Motoren / Reihen" -> jetzt "diese ausblenden"
       raw = old;
-      if (Array.isArray(old.engines) && old.engines.length) raw.hideEngines = GROUPS.filter(g => !old.engines.includes(g));
+      if (Array.isArray(old.engines) && old.engines.length) raw.hideEngines = GROUPS.filter(g => !expandGroups(old.engines).includes(g));
       if (Array.isArray(old.series) && old.series.length) raw.hideModels = BMW_MODELS.filter(m => !old.series.includes(MODEL_INFO[m].cls));
     }
     return raw ? normFilters(raw) : null;
@@ -260,7 +271,7 @@
     if (p === "fav") { const rs = st.idx.ratings[c.id] || {}; return Object.values(rs).some(r => r.rating >= 4); }
     if (p === "unrated") return myRating(c.id) == null;
     if (p.startsWith("label:")) return (st.idx.carLabels[c.id] || []).includes(Number(p.slice(6)));
-    return c.engine_group === p;
+    return c.engine_group === p || (GROUP_ALIAS[p] || []).includes(c.engine_group);
   }
   function matchQuery(c, q) {
     if (!q) return true;
@@ -345,8 +356,8 @@
   function bindFilterBar(view, rerender) {
     view.querySelectorAll("[data-make]").forEach(b => b.onclick = () => {
       st.filters.make = b.dataset.make;
-      if (st.playlist !== "all" && GROUPS.includes(st.playlist) && b.dataset.make !== "all" &&
-        !(b.dataset.make === "bmw" ? BMW_GROUPS : VAG_GROUPS).includes(st.playlist)) st.playlist = "all";
+      const pl = st.playlist, plFam = VAG_GROUPS.includes(pl) ? "vag" : (BMW_GROUPS.includes(pl) || GROUP_ALIAS[pl]) ? "bmw" : null;
+      if (plFam && b.dataset.make !== "all" && b.dataset.make !== plFam) st.playlist = "all";
       saveFilters(); st.swipeQueue = null; st.fyCount = 20; rerender(); window.scrollTo(0, 0);
     });
     view.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => {
@@ -513,7 +524,7 @@
     const chips = [["all", t("all")], ["fav", "★ " + t("favorites")]];
     if (canWrite()) chips.push(["unrated", t("unrated")]);
     const groupsShown = st.filters.make === "bmw" ? BMW_GROUPS : st.filters.make === "vag" ? VAG_GROUPS : GROUPS;
-    groupsShown.forEach(g => chips.push([g, t("group_" + g) !== "group_" + g ? t("group_" + g) : g]));
+    groupsShown.forEach(g => { if (g === M57_VARIANTS[0]) chips.push(["M57", groupName("M57")]); chips.push([g, groupName(g)]); });
     st.data.labels.forEach(l => chips.push(["label:" + l.id, labelName(l), l.color]));
     chips.push(["problems", t("problems")], ["archive", t("archive")]);
     const counts = {};
@@ -596,7 +607,7 @@
           <button class="btn btn-sm${mv && mvSame ? "" : " btn-primary"}" id="fsave" ${mv && mvSame ? "disabled" : ""}>${esc(mv ? t("myview_update") : t("myview_save"))}</button></div>
         <div class="fsec"><div class="fl">${esc(t("f_make"))}</div>${seg("make", [["bmw", "BMW"], ["vag", t("make_vag")], ["all", t("all")]])}</div>
         <div class="fsec" id="fs-engines"><div class="fl">${esc(t("f_engine"))} <small>${esc(t("tap_hide"))}</small>${allNone("hideEngines", f.make)}</div>
-          ${toggles("hideEngines", groups.map(g => [g, groupName(g), "", GROUP_COLOR[g], nEng[g]]))}</div>
+          ${toggles("hideEngines", groups.map(g => [g, groupName(g), GROUP_SUB[g] || "", GROUP_COLOR[g], nEng[g]]))}</div>
         <div class="fsec" id="fs-models"><div class="fl">${esc(t("f_model"))} <small>${esc(t("tap_hide"))}</small>${allNone("hideModels", f.make)}</div>
           ${fams.map(modelBlock).join("")}</div>
         <div class="fsec"><div class="fl">${esc(t("f_body"))}</div>${multi("bodies", [["limo", t("body_limo")], ["touring", t("body_touring")], ["coupe", t("body_coupe")], ["cabrio", t("body_cabrio")]])}</div>
@@ -821,6 +832,8 @@
     const opts = [];
     const visible = (pred) => st.data.cars.filter(x => inBase(x, "all") && pred(x)).length;
     if (c.engine_group) opts.push(["hideEngines", c.engine_group, t("hide_engine", { x: groupName(c.engine_group) }), visible(x => x.engine_group === c.engine_group), groupName(c.engine_group)]);
+    const bg = baseGroup(c.engine_group);
+    if (bg !== c.engine_group) opts.push(["hideEngines", bg, t("hide_engine", { x: t("all_of", { x: bg }) }), visible(x => baseGroup(x.engine_group) === bg), t("all_of", { x: bg })]);
     const m = modelOf(c);
     if (!/_other$/.test(m)) opts.push(["hideModels", m, t("hide_model", { x: modelName(m) }), visible(x => modelOf(x) === m), modelName(m)]);
     if (st.filters.make === "all") {
@@ -834,8 +847,8 @@
         const [k, v, , , label] = opts[Number(b.dataset.i)];
         const before = normFilters(st.filters), wasView = inMyView(), viewBefore = st.prefs.view || null;
         if (k === "make") st.filters.make = v;
-        else if (!st.filters[k].includes(v)) st.filters[k] = st.filters[k].concat([v]);
-        if (k === "hideEngines" && st.playlist === v) st.playlist = "all";
+        else if (!st.filters[k].includes(v)) st.filters[k] = k === "hideEngines" ? expandGroups(st.filters[k].concat([v])) : st.filters[k].concat([v]);
+        if (k === "hideEngines" && (st.playlist === v || expandGroups([v]).includes(st.playlist))) { st.playlist = "all"; localStorage.setItem("g2-playlist", "all"); }
         saveFilters();
         if (wasView) savePrefs({ view: normFilters(st.filters) }, true);
         close(); closeDetail(); st.swipeQueue = null; render();
@@ -884,6 +897,7 @@
     if ((a.make || "") !== (b.make || "")) return 0;
     let s = 0;
     if (a.engine_group && a.engine_group === b.engine_group) s += 18;
+    else if (a.engine_group && baseGroup(a.engine_group) === baseGroup(b.engine_group)) s += 12;
     if (a.series && a.series === b.series) s += 10;
     if (a.variant && a.variant === b.variant) s += 6;
     if (a.year && b.year) s += a.year === b.year ? 12 : Math.abs(a.year - b.year) === 1 ? 5 : -10;
@@ -1081,7 +1095,7 @@
   // Lernt aus Eindrücken (Swipen) und Bewertungen, welche Merkmale dir gefallen.
   // Merkmale: Motor, Baureihe, Karosserie, Preisband, km-Band, Umkreis, Marke, Zustand-Labels.
   const IMP_WEIGHT = { "-1": -1, "1": 1, "2": 2 };
-  const PRIOR = { M54B30: 0.35, M57: 0.28, M43: 0.18, M54B25: 0.14, M54B22: 0.05, M47: -0.02, VW16: -0.08, VW18T: -0.04 };
+  const PRIOR = { M54B30: 0.35, M57D30O2: 0.28, M57D30O1: 0.28, M57D30U2: 0.28, M57D30O0: 0.28, M57D25O1: 0.28, M57D25O0: 0.28, M43: 0.18, M54B25: 0.14, M54B22: 0.05, M47: -0.02, VW16: -0.08, VW18T: -0.04 };
   const RATE_WEIGHT = { 5: 2.5, 4: 1.5, 3: 0.3, 2: -1, 1: -2 };
   function bodyClass(c) {
     const b = `${c.body || ""} ${c.title || ""}`.toLowerCase();
@@ -1093,7 +1107,7 @@
   }
   function features(c) {
     const f = [];
-    if (c.engine_group) f.push("g:" + c.engine_group);
+    if (c.engine_group) { f.push("g:" + c.engine_group); if (baseGroup(c.engine_group) !== c.engine_group) f.push("g:" + baseGroup(c.engine_group)); }
     if (c.series) f.push("s:" + c.series);
     f.push("b:" + bodyClass(c));
     const p = c.price_eur;
@@ -1472,15 +1486,23 @@
   const PROFILE_DEFAULTS = {
     version: 1, ideal_price: 2000, exclude_severe: true,
     bmw: { on: true, allow_5x: true, price_min: 800, price_max: 4000, radius: 300, km_max: 300000, year_min: 1993 },
-    fav: { engines: ["M54B30", "M57"], price_max: 5000, radius: 500, km_max: 350000 },
+    fav: { engines: ["M54B30"].concat(M57_VARIANTS), price_max: 5000, radius: 500, km_max: 350000 },
     vag: { on: true, automatic: true, price_min: 800, price_max: 4000, radius: 150, km_max: 250000, year_min: 2000 },
-    engines: { M54B30: true, M57: true, M43: true, M54B25: true, M54B22: true, M47: true, VW16: true, VW18T: true },
+    engines: Object.fromEntries(GROUPS.map(g => [g, true])),
   };
   function currentProfile() {
     const s = st.data && st.data.settings && st.data.settings.search;
     const v = (s && s.value) || {};
     const p = JSON.parse(JSON.stringify(PROFILE_DEFAULTS));
     Object.keys(v).forEach(k => { if (v[k] && typeof v[k] === "object" && !Array.isArray(v[k]) && p[k]) Object.assign(p[k], v[k]); else p[k] = v[k]; });
+    // ältere Profile: "M57" gilt für alle Varianten (wie job/garage/profile.py)
+    const re = v.engines || {};
+    Object.keys(GROUP_ALIAS).forEach(a => {
+      if (!(a in p.engines)) return;
+      const val = p.engines[a]; delete p.engines[a];
+      GROUP_ALIAS[a].forEach(m => { if (!(m in re)) p.engines[m] = val; });
+    });
+    p.fav.engines = expandGroups(p.fav.engines);
     return p;
   }
   const kmT = (n) => Math.round(n / 1000) + " Tkm";
@@ -1651,9 +1673,9 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
-  const APP_VERSION = "g2-v10";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
-  const PUSH_DEFAULTS = { new: true, engines: ["M54B30", "M57"], price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
-  const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = (p.engines || []).slice(); return p; };
+  const APP_VERSION = "g2-v11";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
+  const PUSH_DEFAULTS = { new: true, engines: ["M54B30"].concat(M57_VARIANTS), price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
+  const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = expandGroups(p.engines); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   const isStandalone = () => window.navigator.standalone === true || !!(window.matchMedia && matchMedia("(display-mode: standalone)").matches);
   function pushEnv() {
@@ -1718,7 +1740,7 @@
         <div class="pbox">${sw("new", t("push_new"), t("push_new_sw"))}
           ${p.new ? `<div class="fl">${esc(t("push_engines"))} <small>${esc(p.engines.length ? t("tap_toggle") : t("push_all_engines"))}</small></div>
           <div class="tchips" id="pu-eng">${GROUPS.map(g => { const on = p.engines.includes(g); return `<button class="tchip${on ? "" : " off"}" data-g="${g}">
-            <i class="mk" ${on ? `style="background:${GROUP_COLOR[g]}"` : ""}>${on ? "✓" : "✕"}</i><span class="tl">${esc(groupName(g))}</span></button>`; }).join("")}</div>
+            <i class="mk" ${on ? `style="background:${GROUP_COLOR[g]}"` : ""}>${on ? "✓" : "✕"}</i><span class="tl">${esc(groupName(g))}${GROUP_SUB[g] ? `<small><bdi dir="ltr">${esc(GROUP_SUB[g])}</bdi></small>` : ""}</span></button>`; }).join("")}</div>
           ${row(t("push_price"), "price_max", 1000, 5000, 250)}${row(t("push_radius"), "radius", 25, 500, 25)}${row(t("push_km"), "km_max", 100000, 400000, 10000)}
           ${sw("good_deal", t("push_good"), t("push_good_hint"))}
           <div class="push-preview" id="pu-prev">${esc(t("push_preview", { n: preview() }))}</div>` : ""}</div>
