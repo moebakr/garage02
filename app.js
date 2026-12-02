@@ -7,7 +7,7 @@
   // ---------------- Konstanten ----------------
   // M57 ist wie der M54 in Varianten aufgeteilt (job/garage/config.py). "M57" allein = Sammelname für alle Varianten
   // (ältere Filter, Ansichten, Push-Einstellungen und die Playlist "M57 alle").
-  const M57_VARIANTS = ["M57D30O2", "M57D30O1", "M57D30U2", "M57D30O0", "M57D25O1", "M57D25O0"];
+  const M57_VARIANTS = ["M57D30O1", "M57D30O0", "M57D30O2", "M57D30U2", "M57D25O1", "M57D25O0"];   // Reihenfolge = Empfehlung
   const GROUP_ALIAS = { M57: M57_VARIANTS };
   const expandGroups = (arr) => { const out = []; (arr || []).forEach(g => (GROUP_ALIAS[g] || [g]).forEach(x => { if (!out.includes(x)) out.push(x); })); return out; };
   const baseGroup = (g) => M57_VARIANTS.includes(g) ? "M57" : g;
@@ -399,6 +399,7 @@
     if (k === "markt") return t(l.tone === "good" ? "lbl_markt_good" : "lbl_markt_bad");
     if (k === "km") return t(l.text === "Wenig km" ? "lbl_km_low" : "lbl_km_high");
     if (k === "unfall" && l.text === "Beschädigt") return t("lbl_beschaedigt");
+    if (k === "drall") return t(l.tone === "good" ? "lbl_drall_off" : "lbl_drall");
     const v = t("lbl_" + k);
     return v === "lbl_" + k ? l.text : v;
   }
@@ -1095,7 +1096,7 @@
   // Lernt aus Eindrücken (Swipen) und Bewertungen, welche Merkmale dir gefallen.
   // Merkmale: Motor, Baureihe, Karosserie, Preisband, km-Band, Umkreis, Marke, Zustand-Labels.
   const IMP_WEIGHT = { "-1": -1, "1": 1, "2": 2 };
-  const PRIOR = { M54B30: 0.35, M57D30O2: 0.28, M57D30O1: 0.28, M57D30U2: 0.28, M57D30O0: 0.28, M57D25O1: 0.28, M57D25O0: 0.28, M43: 0.18, M54B25: 0.14, M54B22: 0.05, M47: -0.02, VW16: -0.08, VW18T: -0.04 };
+  const PRIOR = { M54B30: 0.35, M57D30O1: 0.29, M57D30O0: 0.25, M57D30O2: 0.23, M57D30U2: 0.23, M57D25O1: 0.17, M57D25O0: 0.15, M43: 0.18, M54B25: 0.14, M54B22: 0.05, M47: -0.02, VW16: -0.08, VW18T: -0.04 };
   const RATE_WEIGHT = { 5: 2.5, 4: 1.5, 3: 0.3, 2: -1, 1: -2 };
   function bodyClass(c) {
     const b = `${c.body || ""} ${c.title || ""}`.toLowerCase();
@@ -1673,7 +1674,7 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
-  const APP_VERSION = "g2-v11";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
+  const APP_VERSION = "g2-v12";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
   const PUSH_DEFAULTS = { new: true, engines: ["M54B30"].concat(M57_VARIANTS), price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
   const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = expandGroups(p.engines); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

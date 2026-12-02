@@ -640,3 +640,9 @@ Object.assign(window.I18N.de, {
 Object.assign(window.I18N.ar, {
   group_M57: "M57 الكل", all_of: "{x} (كل الإصدارات)",
 });
+Object.assign(window.I18N.de, {
+  lbl_drall: "Drallklappen prüfen", lbl_drall_off: "Drallklappen entfernt", lbl_dpf: "DPF + Piezo",
+});
+Object.assign(window.I18N.ar, {
+  lbl_drall: "افحص صمامات الدوامة", lbl_drall_off: "صمامات الدوامة مُزالة", lbl_dpf: "فلتر جسيمات + بخاخات بيزو",
+});
