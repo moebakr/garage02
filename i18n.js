@@ -646,3 +646,24 @@ Object.assign(window.I18N.de, {
 Object.assign(window.I18N.ar, {
   lbl_drall: "افحص صمامات الدوامة", lbl_drall_off: "صمامات الدوامة مُزالة", lbl_dpf: "فلتر جسيمات + بخاخات بيزو",
 });
+// Reiter "Potenzial" (Dezember 2026): Elmasrys Ideen außerhalb der Suche
+Object.assign(window.I18N.de, {
+  tab_potential: "Potenzial", pot_title: "Potenzial-Autos",
+  pot_hint: "Elmasrys Ideen außerhalb der Suchkriterien. Diese Autos erscheinen nur hier – nicht in der Suche, in „Neu“ oder bei den Benachrichtigungen.",
+  pot_empty: "Noch keine Autos. Mit ＋ Link einfügen – „Nur in Potenzial“ ist hier schon eingeschaltet.",
+  pot_empty_ro: "Noch keine Autos.",
+  pot_by: "von {n}", pot_old: "Archiviert oder gelöscht ({n})",
+  pot_badge: "Potenzial-Auto – nicht Teil der Suche",
+  pot_switch: "Nur in „Potenzial“", pot_switch_hint: "nicht Teil der Suche, erscheint nur im Reiter Potenzial",
+  pot_saved: "Gespeichert – erscheint unter „Potenzial“, sobald der PC das Inserat gelesen hat (meist in 5 Minuten, mobile.de beim nächsten großen Suchlauf).",
+});
+Object.assign(window.I18N.ar, {
+  tab_potential: "محتملة", pot_title: "سيارات محتملة",
+  pot_hint: "أفكار المصري خارج معايير البحث. تظهر هذه السيارات هنا فقط – وليس في البحث أو «جديد» أو الإشعارات.",
+  pot_empty: "لا توجد سيارات بعد. أضف رابطًا عبر ＋ – خيار «فقط في المحتملة» مفعّل هنا.",
+  pot_empty_ro: "لا توجد سيارات بعد.",
+  pot_by: "من {n}", pot_old: "مؤرشفة أو محذوفة ({n})",
+  pot_badge: "سيارة محتملة – ليست جزءًا من البحث",
+  pot_switch: "فقط في «المحتملة»", pot_switch_hint: "ليست جزءًا من البحث، تظهر فقط في تبويب المحتملة",
+  pot_saved: "تم الحفظ – ستظهر في «المحتملة» بعد أن يقرأ الكمبيوتر الإعلان (عادة خلال 5 دقائق، وmobile.de في البحث الكبير التالي).",
+});

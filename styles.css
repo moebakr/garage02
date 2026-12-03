@@ -442,3 +442,15 @@ img { display: block; }
 .push-hint .ph-x { position: absolute; top: 2px; inset-inline-end: 6px; color: var(--faint); font-size: 18px; padding: 2px 6px; }
 
 .p-meta.diag { font-size: 11px; color: var(--faint); font-family: ui-monospace, Menlo, monospace; margin-top: -6px; }
+
+/* Reiter "Potenzial" */
+.pot-head { padding: 2px 0 6px; }
+.pot-head h2 { margin: 4px 0 4px; font-size: 20px; display: flex; align-items: center; gap: 8px; }
+.pot-head h2 .cnt { font-size: 13px; color: var(--muted); font-weight: 600; }
+.pot-head p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
+.pot-by { font-size: 12px; color: var(--muted); margin: 2px 0 4px; }
+.pot-badge { margin: 8px 0 4px; padding: 8px 10px; border-radius: 10px; font-size: 13px; font-weight: 600;
+  background: rgba(251, 191, 36, .12); color: var(--warn, #fbbf24); }
+.pot-old { margin-top: 18px; }
+.pot-old summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 8px 0; }
+.qa-pot { margin-top: 12px; }

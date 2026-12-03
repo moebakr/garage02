@@ -65,6 +65,7 @@
     more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></svg>',
     filter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+    bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg>',
     ext: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   };
 
@@ -244,6 +245,7 @@
   const groupName = (g) => t("group_" + g) !== "group_" + g ? t("group_" + g) : g;
   const sellerClass = (c) => /privat|private/i.test(c.seller_type || "") ? "privat" : c.seller_type ? "haendler" : "unknown";
   function inBase(c, playlist, radius = st.radius, f = st.filters) {
+    if (c.potential) return false;   // Potenzial-Autos gibt es nur im Reiter "Potenzial"
     if (c.dup_of && st.idx.car[c.dup_of]) return false;
     if (playlist === "archive") return c.archived || isGone(c) || (!c.eligible && !c.manual);
     if (c.archived || isGone(c)) return false;
@@ -448,17 +450,17 @@
     document.documentElement.dir = st.lang === "ar" ? "rtl" : "ltr";
     const tabs = [["foryou", ICON.spark, t("tab_foryou")], ["cars", ICON.trophy, t("tab_top")]];
     if (canWrite()) tabs.push(["swipe", ICON.swipe, t("tab_swipe")]);
-    tabs.push(["feed", ICON.bell, t("tab_feed")], ["more", ICON.more, t("tab_more")]);
+    tabs.push(["feed", ICON.bell, t("tab_feed")], ["potential", ICON.bulb, t("tab_potential")], ["more", ICON.more, t("tab_more")]);
     const unread = feedItems().filter(i => st.lastVisit && i.at > st.lastVisit).length;
     $app.innerHTML = `<div id="view"></div>
       <nav class="tabbar">${tabs.map(([k, ic, lab]) => `<button data-tab="${k}" class="${st.tab === k ? "on" : ""}">${ic}<span>${esc(lab)}</span>${k === "feed" && unread ? `<span class="badge">${unread > 99 ? "99+" : unread}</span>` : ""}</button>`).join("")}</nav>`;
     // Immer sichtbarer Knopf zum Link-Einfügen (nur wer schreiben darf, nicht beim Swipen)
-    if (canWrite() && ["foryou", "cars", "feed"].includes(st.tab)) {
+    if (canWrite() && ["foryou", "cars", "feed", "potential"].includes(st.tab)) {
       $app.insertAdjacentHTML("beforeend", `<button class="fab" id="fab" aria-label="${esc(t("qa_title"))}"><span>＋</span>${esc(t("qa_fab"))}</button>`);
-      $app.querySelector("#fab").onclick = () => quickAdd();
+      $app.querySelector("#fab").onclick = () => quickAdd(null, st.tab === "potential");
     }
     $app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
-    ({ foryou: renderForYou, cars: renderCars, swipe: renderSwipe, feed: renderFeed, more: renderMore })[st.tab]();
+    ({ foryou: renderForYou, cars: renderCars, swipe: renderSwipe, feed: renderFeed, potential: renderPotential, more: renderMore })[st.tab]();
   }
   function switchTab(tab) {
     if (st.tab === "cars") st.listScroll = window.scrollY;
@@ -711,6 +713,7 @@
     st.detail = null;
     if (!fromPop && history.state && history.state.detail) history.back();
     if (st.tab === "cars") renderCars(); else if (st.tab === "feed") renderFeed(); else if (st.tab === "foryou") { const y = window.scrollY; renderForYou(); window.scrollTo(0, y); }
+    else if (st.tab === "potential") { const y = window.scrollY; renderPotential(); window.scrollTo(0, y); }
   }
   window.addEventListener("popstate", () => { if (st.detail) closeDetail(true); });
 
@@ -746,7 +749,8 @@
           ${d ? `<div class="d-pricehist ${d < 0 ? "down" : "up"}">${d < 0 ? "↓" : "↑"} ${esc(fmtNum(Math.abs(d)))} € · ${esc(ph.map(p => fmtNum(p[1])).join(" → "))}</div>` : ""}</div>
         ${isGone(c) ? `<div class="d-status">${esc(t("st_deleted"))}${c.deleted_at ? " · " + esc(fmtDate(c.deleted_at, true)) : ""}</div>` : c.status === "reserved" ? `<div class="d-status" style="color:var(--warn);background:rgba(251,191,36,.12)">${esc(t("st_reserved"))}</div>` : ""}
         ${sameCarHtml(c)}
-        ${!c.eligible && (c.exclude_reasons || []).length ? `<div class="excluded">${esc(t("excluded"))}: ${esc(c.exclude_reasons.join(", "))}</div>` : ""}
+        ${c.potential ? `<div class="pot-badge">💡 ${esc(t("pot_badge"))}</div>` : ""}
+        ${!c.potential && !c.eligible && (c.exclude_reasons || []).length ? `<div class="excluded">${esc(t("excluded"))}: ${esc(c.exclude_reasons.join(", "))}</div>` : ""}
         ${c.expected_price ? `<div class="market"><div><small>${esc(t("market_value"))}</small><b class="num">≈ ${esc(fmtPrice(c.expected_price))}</b></div>
           <div>${dealHtml(c, true)}</div><div><small>${esc(t("offer_score"))}</small><b class="num">${esc(c.offer_score ?? "–")}</b></div></div>` : ""}
         <div class="tags" style="margin-top:10px">${tagsHtml(c)}</div>
@@ -795,7 +799,7 @@
 
         ${evs.length ? `<section class="box"><h3>${esc(t("history"))}</h3><ul class="timeline">${evs.map(e => `<li><time class="num">${esc(fmtDate(e.at, true))}</time><span>${esc(eventText(e))}</span></li>`).join("")}</ul></section>` : ""}
 
-        <button class="btn btn-block hidesim" id="hidesim">🚫 ${esc(t("hide_similar"))}</button>
+        ${c.potential ? "" : `<button class="btn btn-block hidesim" id="hidesim">🚫 ${esc(t("hide_similar"))}</button>`}
         <div class="d-actions">
           ${canWrite() ? `<button class="btn" id="arch">${esc(c.archived ? t("unarchive_car") : t("archive_car"))}</button>` : ""}
           ${navigator.share && url ? `<button class="btn" id="share">${esc(t("share"))}</button>` : ""}
@@ -1369,9 +1373,10 @@
   function feedItems() {
     if (!st.data) return [];
     const items = [];
-    st.data.events.forEach(e => { const c = st.idx.car[e.car_id]; if (c && e.kind !== "eligibility" && e.kind !== "title" && feedOk(c)) items.push({ at: e.at, type: "ev", e, car: c }); });
-    st.data.ratings.forEach(r => { if (r.user_id !== me().user_id && st.idx.car[r.car_id]) items.push({ at: r.updated_at, type: "rating", r, car: st.idx.car[r.car_id] }); });
-    st.data.comments.forEach(c => { if (c.user_id !== me().user_id && st.idx.car[c.car_id]) items.push({ at: c.created_at, type: "comment", c, car: st.idx.car[c.car_id] }); });
+    const carOk = (id) => st.idx.car[id] && !st.idx.car[id].potential;   // Potenzial-Autos nicht in "Neu"
+    st.data.events.forEach(e => { const c = st.idx.car[e.car_id]; if (c && !c.potential && e.kind !== "eligibility" && e.kind !== "title" && feedOk(c)) items.push({ at: e.at, type: "ev", e, car: c }); });
+    st.data.ratings.forEach(r => { if (r.user_id !== me().user_id && carOk(r.car_id)) items.push({ at: r.updated_at, type: "rating", r, car: st.idx.car[r.car_id] }); });
+    st.data.comments.forEach(c => { if (c.user_id !== me().user_id && carOk(c.car_id)) items.push({ at: c.created_at, type: "comment", c, car: st.idx.car[c.car_id] }); });
     return items.filter(i => i.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 250);
   }
   function renderFeed() {
@@ -1408,6 +1413,26 @@
       st.feedAll = b.dataset.fa === "1"; localStorage.setItem("g2-feedall", st.feedAll ? "1" : "0"); render(); window.scrollTo(0, 0);
     });
   }
+  // ---------------- Reiter "Potenzial" ----------------
+  // Elmasrys Ideen außerhalb der Suchkriterien: eingereichte Links mit "Nur in Potenzial".
+  // Diese Autos erscheinen nur hier (nicht in Für dich, Top, Eindruck, Neu, Archiv, Push).
+  function renderPotential() {
+    const view = document.getElementById("view");
+    const nameOf = (uid) => (S.members.find(m => m.user_id === uid) || {}).name || "";
+    const all = st.data.cars.filter(c => c.potential).sort((a, b) => (b.first_seen || "").localeCompare(a.first_seen || ""));
+    const act = all.filter(c => !c.archived && !isGone(c)), old = all.filter(c => c.archived || isGone(c));
+    const card = (c) => {
+      const by = nameOf(c.submitted_by);
+      const meta = [by ? t("pot_by", { n: by }) : "", c.first_seen ? fmtDate(c.first_seen, true) : ""].filter(Boolean).join(" · ");
+      return cardHtml(c).replace('<div class="tags">', `<div class="pot-by">💡 ${esc(meta)}</div><div class="tags">`);
+    };
+    view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
+        <div class="pot-head"><h2>💡 ${esc(t("pot_title"))} <span class="cnt">${act.length}</span></h2><p>${esc(t("pot_hint"))}</p></div></header>
+      <main class="content"><div id="list">${act.length ? act.map(card).join("") : `<div class="empty-state">${esc(t(canWrite() ? "pot_empty" : "pot_empty_ro"))}</div>`}</div>
+        ${old.length ? `<details class="pot-old"><summary>${esc(t("pot_old", { n: old.length }))}</summary><div class="list">${old.map(card).join("")}</div></details>` : ""}</main>`;
+    view.querySelectorAll(".card").forEach(a => a.onclick = () => openDetail(a.dataset.id));
+  }
+
   function markVisited() {
     const now = new Date().toISOString();
     setTimeout(() => { st.lastVisit = now; S.updateMe({ last_visit: now }).catch(() => { }); }, 4000);
@@ -1441,7 +1466,8 @@
       return `<div class="list-row"><div class="grow"><b class="qa-st ${state[0]}">${esc(state[1])}</b><small>${esc(car ? carTitle(car) : (s.result || s.url))}</small></div>${car ? `<button class="btn btn-sm" data-open="${esc(car.id)}">${esc(t("qa_open"))}</button>` : ""}</div>`;
     }).join("");
   }
-  function quickAdd(prefill) {
+  function quickAdd(prefill, potential) {
+    let pot = !!potential;   // "Nur in Potenzial": nicht Teil der Suche
     sheet("", (el, close) => {
       let busy = false;
       const draw = async (msg, tone) => {
@@ -1450,8 +1476,10 @@
           <div class="qa-or">${esc(t("qa_or"))}</div>
           <form id="qaf" class="qa-row"><input class="input" id="qau" type="text" inputmode="url" autocomplete="off" autocapitalize="off" dir="ltr" placeholder="https://…">
             <button class="btn" type="submit">${esc(t("qa_go"))}</button></form>
+          <div class="toggle-row qa-pot"><span>💡 ${esc(t("pot_switch"))}<small>${esc(t("pot_switch_hint"))}</small></span><button class="switch${pot ? " on" : ""}" id="qapot"></button></div>
           ${msg ? `<div class="qa-msg ${tone || ""}">${esc(msg)}</div>` : `<p class="qa-hint">${esc(t("qa_hint"))}</p>`}
           <div id="qasubs"></div>`;
+        el.querySelector("#qapot").onclick = (e) => { pot = !pot; e.currentTarget.classList.toggle("on", pot); };
         const inp = el.querySelector("#qau");
         el.querySelector("#qaf").onsubmit = (e) => { e.preventDefault(); handle(inp.value); };
         inp.addEventListener("paste", () => setTimeout(() => handle(inp.value), 0));   // Einfügen reicht – kein Extra-Klick
@@ -1468,13 +1496,13 @@
         const p = parseListing(text);
         if (!p || !p.id) { if (String(text || "").trim()) draw(t("qa_invalid"), "bad"); return; }
         const hit = findExisting(p.id);
-        if (hit) { close(); openDetail(hit.id); toast(t("qa_exists")); return; }
+        if (hit && !(pot && !hit.potential)) { close(); openDetail(hit.id); toast(t("qa_exists")); return; }
         busy = true;
         try {
           const subs = await S.listSubmissions().catch(() => []);
           const waiting = subs.some(s => s.status === "pending" && (s.url === p.url || (parseListing(s.url) || {}).id === p.id));
           if (waiting) await draw(t("qa_pending"), "warn");
-          else { await S.submitLink(p.url, null); await draw(t("qa_saved"), "good"); }
+          else { await S.submitLink(p.url, null, pot); await draw(t(pot ? "pot_saved" : "qa_saved"), "good"); }
         } catch (e) { fail(e); } finally { busy = false; }
       }
       draw().then(() => { if (prefill) { el.querySelector("#qau").value = prefill; handle(prefill); } });
@@ -1674,7 +1702,7 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
-  const APP_VERSION = "g2-v13";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
+  const APP_VERSION = "g2-v14";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
   const PUSH_DEFAULTS = { new: true, engines: ["M54B30"].concat(M57_VARIANTS), price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
   const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = expandGroups(p.engines); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -1714,7 +1742,7 @@
   }
   // Gleiche Regeln wie im Job (push.match_new) – für die Vorschau "wären x Meldungen gewesen"
   function pushMatch(c, p) {
-    if (!c.eligible || c.severe || c.dup_of || c.manual) return false;
+    if (!c.eligible || c.severe || c.dup_of || c.manual || c.potential) return false;
     if (p.engines.length && !p.engines.includes(c.engine_group)) return false;
     if (p.price_max && c.price_eur && c.price_eur > p.price_max) return false;
     if (p.radius && (c.dist_km == null || c.dist_km > p.radius)) return false;
@@ -1787,7 +1815,7 @@
     const car = params.get("car"), tab = params.get("tab"), sort = params.get("sort");
     if (st.detail) closeDetail();
     $sheet.innerHTML = "";
-    if (tab && ["foryou", "cars", "feed", "more"].includes(tab)) {
+    if (tab && ["foryou", "cars", "feed", "potential", "more"].includes(tab)) {
       if (sort && ["offer", "score", "new", "price", "dist", "km"].includes(sort)) { st.sort = sort; st.playlist = "all"; }
       switchTab(tab);
     }

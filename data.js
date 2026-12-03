@@ -4,7 +4,7 @@
   const LIST_COLS = "id,source,url,status,eligible,severe,title,make,model,series,variant,body,engine_code,engine_group," +
     "engine_confidence,engine_note,power_hp,displacement_ccm,fuel,transmission,first_reg,year,mileage_km,price_eur,price_type,hu," +
     "seller_type,location_text,zip,dist_km,zone,images,auto_labels,exclude_reasons,score,price_history,first_seen,last_checked," +
-    "deleted_at,manual,archived,legacy,updated_at,dup_of,also_on,expected_price,deal_pct,offer_score";
+    "deleted_at,manual,archived,legacy,updated_at,dup_of,also_on,expected_price,deal_pct,offer_score,potential,submitted_by";
 
   function lsGet(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -115,7 +115,8 @@
       }
     };
     S.setArchived = async (carId, archived) => { const { error } = await sb.from("cars").update({ archived }).eq("id", carId); if (error) throw error; };
-    S.submitLink = async (url, note) => { const { error } = await sb.from("submissions").insert({ url, note }); if (error) throw error; };
+    // potential = nur im Reiter "Potenzial" (kommt mit migration_009)
+    S.submitLink = async (url, note, potential) => { const { error } = await sb.from("submissions").insert(potential ? { url, note, potential: true } : { url, note }); if (error) throw error; };
     S.listSubmissions = async () => (await sb.from("submissions").select("*").order("created_at", { ascending: false }).limit(30)).data || [];
     // Von Hand gemeldete Duplikate: car_id = Auto, bei dem gemeldet wurde, dup_id = das andere Inserat
     S.addDupMark = async (carId, dupId) => { const { error } = await sb.from("dup_marks").insert({ car_id: carId, dup_id: dupId }); if (error) throw error; };
@@ -209,7 +210,7 @@
       if (value != null) st.impressions.push({ car_id: carId, user_id: S.me.user_id, value, at: new Date().toISOString() });
       save();
     };
-    S.submitLink = async (url, note) => { st.subs.unshift({ id: st.seq++, url, note, status: "pending", created_at: new Date().toISOString() }); save(); };
+    S.submitLink = async (url, note, potential) => { st.subs.unshift({ id: st.seq++, url, note, potential: !!potential, status: "pending", created_at: new Date().toISOString() }); save(); };
     S.listSubmissions = async () => st.subs;
     S.addDupMark = async (carId, dupId) => { st.dupMarks.push({ car_id: carId, dup_id: dupId, created_by: S.me.user_id, created_at: new Date().toISOString() }); save(); };
     S.removeDupMark = async (carId, dupId) => { st.dupMarks = st.dupMarks.filter(m => !(m.car_id === carId && m.dup_id === dupId)); save(); };
