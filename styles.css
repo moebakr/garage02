@@ -454,3 +454,50 @@ img { display: block; }
 .pot-old { margin-top: 18px; }
 .pot-old summary { cursor: pointer; color: var(--muted); font-size: 14px; padding: 8px 0; }
 .qa-pot { margin-top: 12px; }
+
+/* g2-v15: Umkreis-Auswahl in der Filterzeile, Sortier-/Bewertungsauswahl, "Weit, aber Top", Playlists */
+.radsel { display: inline-flex; align-items: center; gap: 2px; border-radius: 999px; padding: 0 6px 0 10px; font-size: 12.5px;
+  background: var(--surface2); border: 1px solid var(--line2); color: var(--text); }
+.radsel select { background: transparent; border: 0; color: var(--text); font: inherit; font-weight: 600; font-size: 12.5px; padding: 5px 2px; max-width: 170px; }
+.sortsel { display: flex; gap: 10px; align-items: center; }
+.sortsel select { background: transparent; border: 0; color: var(--text); font-weight: 600; font-size: 13px; padding: 2px 0; max-width: 150px; }
+.sortsel select#ratesel.on { color: var(--accent); }
+.far-title { margin-top: 22px; }
+.far-hint { margin: -4px 2px 10px; font-size: 12px; color: var(--muted); }
+.fy-swipe { margin: 8px 0 2px; }
+.backlink { background: transparent; border: 0; color: var(--accent); font: inherit; font-weight: 600; font-size: 15px; padding: 4px 0; cursor: pointer; }
+.pl-head { padding: 2px 0 6px; }
+.pl-head h2 { margin: 4px 0 4px; font-size: 20px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pl-head h2 .cnt { font-size: 13px; color: var(--muted); font-weight: 600; }
+.pl-head h2 .linkbtn { margin: 0 0 0 auto; font-size: 13px; }
+.pl-head p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.4; }
+.pl-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pl-tile { text-align: start; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 0 0 10px; overflow: hidden; color: var(--text); font: inherit; cursor: pointer; border-top: 4px solid var(--pl, var(--line)); }
+.pl-imgs { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; height: 92px; gap: 2px; background: var(--surface2); }
+.pl-imgs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pl-imgs img:first-child { grid-row: span 2; }
+.pl-imgs img:only-child { grid-column: span 2; }
+.pl-noimg { grid-column: span 2; grid-row: span 2; display: flex; align-items: center; justify-content: center; font-size: 30px; color: var(--muted); }
+.pl-name { font-weight: 700; font-size: 15px; padding: 8px 10px 0; }
+.pl-n { font-size: 12px; color: var(--muted); padding: 2px 10px 0; }
+.pl-new { border-style: dashed; border-top-style: dashed; }
+.pl-rows { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.pl-row { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: transparent; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.pl-row:last-child { border-bottom: 0; }
+.pl-row .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.pl-rn { flex: 1; display: flex; flex-direction: column; font-weight: 600; }
+.pl-rn small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.pl-row .cnt { color: var(--muted); font-size: 13px; }
+.pl-row b { color: var(--faint); font-size: 18px; }
+.pl-btn { margin: 12px 0 0; }
+.pl-pick { display: flex; flex-direction: column; gap: 6px; margin: 8px 0 12px; }
+.pl-pick-row { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 12px; background: var(--surface2); border: 1px solid transparent; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.pl-pick-row.on { border-color: var(--accent); }
+.pl-pick-row span { flex: 1; font-weight: 600; }
+.pl-pick-row small { color: var(--muted); }
+.pl-pick-row b { width: 22px; text-align: center; color: var(--accent); }
+.pl-pick-row .dot { width: 12px; height: 12px; border-radius: 50%; }
+
+.fbar .fbtn { flex: none; }
+.fbar .make-seg { min-width: 0; flex: 1 1 auto; }
+.fbar .make-seg button { white-space: nowrap; }

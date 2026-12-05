@@ -184,7 +184,7 @@
       const settings = { status: { key: "status", value: { last_tick: new Date(Date.now() - 120000).toISOString(), tracked: cars.length,
         today: { day_new: 4, day_new_eligible: 2, day_checked: 120, day_deleted: 3 } } } };
       if (st.profile) settings.search = st.profile;
-      return { cars, ratings: st.ratings, impressions: st.impressions, dupMarks: st.dupMarks, labels: st.labels, carLabels: st.carLabels, comments: st.comments, events,
+      return { cars, ratings: st.ratings, impressions: st.impressions, dupMarks: st.dupMarks, labels: st.labels.slice(), carLabels: st.carLabels, comments: st.comments, events,
         runs: [{ finished_at: base.exported_at, stats: {} }], settings };
     };
     S.cached = () => null;
