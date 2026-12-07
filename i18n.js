@@ -726,3 +726,6 @@ Object.assign(window.I18N.ar, {
 // g2-v18: Rost nur vermutet/leicht
 Object.assign(window.I18N.de, { lbl_rost_light: "Rost (leicht/vermutet)" });
 Object.assign(window.I18N.ar, { lbl_rost_light: "صدأ (خفيف/محتمل)" });
+// g2-v19: Hinweis, wenn ein Inserat lange nicht nachgeprüft wurde (mobile.de wird gedrosselt geprüft)
+Object.assign(window.I18N.de, { lbl_stale: "seit {n} Tagen nicht geprüft" });
+Object.assign(window.I18N.ar, { lbl_stale: "لم يُفحص منذ {n} أيام" });

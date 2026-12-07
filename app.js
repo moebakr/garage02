@@ -428,6 +428,9 @@
   function tagsHtml(c, max) {
     const out = [];
     if (isNew(c)) out.push(`<span class="tag good">${esc(t("lbl_new"))}</span>`);
+    // Lange nicht nachgeprüft (v. a. mobile.de, wird gedrosselt geprüft): Inserat könnte schon weg sein
+    const staleDays = c.last_checked && !isGone(c) ? Math.floor((Date.now() - new Date(c.last_checked).getTime()) / 864e5) : 0;
+    if (staleDays >= 4) out.push(`<span class="tag warn">⏳ ${esc(t("lbl_stale", { n: staleDays }))}</span>`);
     (st.idx.carLabels[c.id] || []).forEach(id => {
       const l = st.idx.labels[id];
       if (l) out.push(`<span class="tag custom" style="background:${esc(l.color)}">${esc(labelName(l))}</span>`);
@@ -1833,7 +1836,7 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
-  const APP_VERSION = "g2-v18";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
+  const APP_VERSION = "g2-v19";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
   const PUSH_DEFAULTS = { new: true, engines: ["M54B30"].concat(M57_VARIANTS), price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
   const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = expandGroups(p.engines); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
