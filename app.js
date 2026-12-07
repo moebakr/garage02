@@ -294,7 +294,7 @@
   const labelName = (l) => (st.lang === "ar" && l.name_ar) ? l.name_ar : l.name;
   function tagsHtml(c, max, tap) {
     const out = [];
-    if (c.star) out.push(`<span class="tag star">⭐ ${esc(t("star_short"))}</span>`);
+    if (c.star && !isGone(c)) out.push(`<span class="tag star">⭐ ${esc(t("star_short"))}</span>`);
     if (isNew(c)) out.push(`<span class="tag good">${esc(t("lbl_new"))}</span>`);
     // Lange nicht nachgeprüft (v. a. mobile.de, wird gedrosselt geprüft): Inserat könnte schon weg sein
     const staleDays = c.last_checked && !isGone(c) ? Math.floor((Date.now() - new Date(c.last_checked).getTime()) / 864e5) : 0;
@@ -905,7 +905,7 @@
   function starBoxHtml(c) {
     if (!Array.isArray(c.star_fail)) return "";
     const fails = c.star_fail;
-    return `<section class="box starbox${c.star ? " is-star" : ""}"><h3>${c.star ? "⭐ " + esc(t("star_yes")) : esc(t("star_no"))}</h3>
+    return `<section class="box starbox${c.star && !isGone(c) ? " is-star" : ""}"><h3>${c.star && !isGone(c) ? "⭐ " + esc(t("star_yes")) : esc(t("star_no"))}</h3>
       <ul class="starcrit">${STAR_CRIT.map(k => `<li class="${fails.includes(k) ? "x" : "ok"}">${fails.includes(k) ? "✗" : "✓"} ${esc(t("starc_" + k))}</li>`).join("")}</ul></section>`;
   }
   function showLabelSrc(c, key) {
@@ -1020,7 +1020,7 @@
       <div class="g-count"><div class="gallery" id="gal">${imgs.length ? imgs.map((u, i) => `<img src="${esc(u)}" referrerpolicy="no-referrer" ${i > 1 ? 'loading="lazy"' : ""} alt="">`).join("") : `<div class="noimg">—</div>`}</div>
         ${imgs.length > 1 ? `<span id="gc">1 / ${imgs.length}</span>` : ""}</div>
       <div class="d-main">
-        <div class="tags" style="margin-bottom:8px">${engineChip(c)}${c.star ? `<span class="tag star">⭐ ${esc(t("star_short"))}</span>` : ""}</div>
+        <div class="tags" style="margin-bottom:8px">${engineChip(c)}${c.star && !isGone(c) ? `<span class="tag star">⭐ ${esc(t("star_short"))}</span>` : ""}</div>
         <div class="d-title">${esc(c.title || carTitle(c))}</div>
         <div class="d-pricerow"><div class="d-price num">${esc(fmtPrice(c.price_eur))}${c.price_type === "VB" ? ' <small style="font-size:15px;color:var(--muted)">VB</small>' : ""}</div>
           ${d ? `<div class="d-pricehist ${d < 0 ? "down" : "up"}">${d < 0 ? "↓" : "↑"} ${esc(fmtNum(Math.abs(d)))} € · ${esc(ph.map(p => fmtNum(p[1])).join(" → "))}</div>` : ""}</div>
@@ -1461,7 +1461,7 @@
       else { ic = "✎"; line = `${nameOf(i.c.user_id)} ${t("ev_comment")}: „${i.c.body.slice(0, 60)}“`; }
       html += `<div class="feed-item" data-id="${esc(c.id)}"><span class="ic" style="color:${color}">${esc(ic)}</span>
         ${img ? `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(img)}" alt="">` : `<div class="ph"></div>`}
-        <div class="tx"><b>${c.star ? "⭐ " : ""}${esc(carTitle(c))} · <span class="num">${esc(fmtPrice(c.price_eur))}</span></b><span>${esc(line)}</span></div></div>`;
+        <div class="tx"><b>${c.star && !isGone(c) ? "⭐ " : ""}${esc(carTitle(c))} · <span class="num">${esc(fmtPrice(c.price_eur))}</span></b><span>${esc(line)}</span></div></div>`;
     });
     view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
         <div class="seg feedseg"><button data-fa="0" class="${st.feedAll ? "" : "on"}">${esc(t("feed_mine"))}</button><button data-fa="1" class="${st.feedAll ? "on" : ""}">${esc(t("feed_all"))}</button></div></header>
@@ -1829,7 +1829,7 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
-  const APP_VERSION = "g2-v21";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
+  const APP_VERSION = "g2-v22";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
   const PUSH_DEFAULTS = { new: true, engines: ["M54B30"].concat(M57_VARIANTS), price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
   const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = expandGroups(p.engines); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
