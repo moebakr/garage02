@@ -32,7 +32,13 @@
     E53: { fam: "bmw", cls: "X", years: "1999–2006" }, bmw_other: { fam: "bmw", cls: "3er" },
     golf4: { fam: "vag", years: "1997–2006" }, golf5: { fam: "vag", years: "2003–2009" }, golf6: { fam: "vag", years: "2008–2013" },
     golf_other: { fam: "vag" }, jetta: { fam: "vag" }, passat: { fam: "vag" }, a3: { fam: "vag" }, a4: { fam: "vag" },
-    octavia: { fam: "vag" }, leon: { fam: "vag" }, vag_other: { fam: "vag" },
+    octavia: { fam: "vag" }, leon: { fam: "vag" }, toledo: { fam: "vag" }, vag_other: { fam: "vag" },
+    focus: { fam: "ford", years: "1998–2011" }, cmax: { fam: "ford", years: "2003–2010" }, mondeo: { fam: "ford", years: "2000–2014" }, ford_other: { fam: "ford" },
+    mazda3: { fam: "mazda", years: "2003–2013" }, mazda6: { fam: "mazda", years: "2002–2012" }, mazda_other: { fam: "mazda" },
+    s40: { fam: "volvo" }, v50: { fam: "volvo" }, c30: { fam: "volvo" }, s60: { fam: "volvo" }, v70: { fam: "volvo" }, volvo_other: { fam: "volvo" },
+    corolla: { fam: "toyota", years: "ab 2005" }, toyota_other: { fam: "toyota" },
+    civic: { fam: "honda" }, accord: { fam: "honda" }, honda_other: { fam: "honda" },
+    i30: { fam: "hk", years: "2007–2012" }, ceed: { fam: "hk", years: "2006–2012" }, hk_other: { fam: "hk" },
   };
   const BMW_MODELS = Object.keys(MODEL_INFO).filter(k => MODEL_INFO[k].fam === "bmw");
   const VAG_MODELS = Object.keys(MODEL_INFO).filter(k => MODEL_INFO[k].fam === "vag");
@@ -73,22 +79,30 @@
     back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
     list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h11M4 12h11M4 18h7"/><path d="M17 15v6l4-3z"/></svg>',
     bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg>',
+    star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z"/></svg>',
     ext: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
   };
 
   // ---------------- Zustand ----------------
+  // App 2.0: Reiter Sterne · Suchen · Gemerkt · Neu · Mehr. Alte Reiter-Namen (Links, Benachrichtigungen) werden umgelenkt.
+  const TABS = ["stars", "search", "saved", "feed", "more"];
+  const OLD_TAB = { foryou: "stars", cars: "search", swipe: "search", playlists: "saved", potential: "saved" };
+  const jget = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k) || "null"); return v == null ? d : v; } catch (e) { return d; } };
   const st = {
-    tab: "foryou", lang: "de", data: null, idx: null,
-    playlist: localStorage.getItem("g2-playlist") || "all",
-    sort: localStorage.getItem("g2-sort2") || "offer",
-    rateWho: "me", rateVal: "all",
-    radius: ({ near: "near", r300: "r300", b: "r300", c: "all", all: "all" })[localStorage.getItem("g2-radius")] || "near",   // near | r300 | all
-    fySeed: (Math.random() * 1e9) | 0, fyCount: 20, skipped: new Set(),
-    q: "", filters: null, localFilters: false, prefs: {},
+    tab: TABS.includes(localStorage.getItem("g2-tab2")) ? localStorage.getItem("g2-tab2") : "stars",
+    lang: "de", data: null, idx: null,
+    sort: localStorage.getItem("g2-sort2") || "offer",   // nur noch in Playlists
+    sort2: SORTS_OK(localStorage.getItem("g2-sort3")) || "new",
+    starSort: SORTS_OK(localStorage.getItem("g2-starsort")) || "price_asc",
+    starQ: Object.assign({ price: 0, dist: 300, free: 0 }, jget("g2-starq", {})),
+    savedSeg: localStorage.getItem("g2-savedseg") || "mine",
+    listN: 40, q: "", sf: null, prefs: {},
     feedAll: localStorage.getItem("g2-feedall") === "1",
-    detail: null, swipeQueue: null, undo: [], lastVisit: null, listScroll: 0,
+    detail: null, lastVisit: null, listScroll: {},
   };
-  { const lf = loadFilters(); st.filters = lf || normFilters(null); st.localFilters = !!lf; }
+  function SORTS_OK(k) { return ["new", "price_asc", "price_desc", "km", "dist", "year", "tuv", "deal"].includes(k) ? k : null; }
 
   // ---------------- Helfer ----------------
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -174,25 +188,6 @@
         (other.also_on || []).filter(x => x.url !== main.url));
     });
   }
-  const zoneOf = (c) => c.zone || "B";   // ohne Entfernung: wie 150–300 behandeln
-  // Umkreis gilt streng (g2-v15). Weit entfernte Autos mit sehr hohem Passt-Score stehen getrennt unter der Liste.
-  function inRadius(c, mode = st.radius) {
-    const z = zoneOf(c);
-    if (mode === "near") return z === "A";
-    if (mode === "r300") return z !== "C";
-    return true;
-  }
-  const isFarPick = (c) => st.radius === "near" && zoneOf(c) !== "A" && !c.severe &&
-    ((zoneOf(c) === "B" && (c.score ?? 0) >= st.idx.tB) || (zoneOf(c) === "C" && (c.score ?? 0) >= st.idx.tC));
-  // Erfüllen alle Filter außer dem Umkreis und sind weit weg, aber sehr gut
-  const farPicks = (extra) => st.radius !== "near" ? [] : st.data.cars
-    .filter(c => isFarPick(c) && inBase(c, "all", "all") && (!extra || extra(c))).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
-  function farSectionHtml(list) {
-    if (!list.length) return "";
-    return `<div class="section-title far-title">${esc(t("far_section"))} <span class="cnt">${list.length}</span></div>
-      <p class="far-hint">${esc(t("far_hint"))}</p>${list.map(c => cardHtml(c)).join("")}`;
-  }
-  const farTag = (c) => isFarPick(c) ? `<span class="tag far">↗ ${esc(t("far_pick"))}</span>` : "";
   const myRating = (id) => { const r = (st.idx.ratings[id] || {})[me().user_id]; return r ? r.rating : null; };
   const ratingOf = (id, uid) => { const r = (st.idx.ratings[id] || {})[uid]; return r ? r.rating : null; };
 
@@ -229,20 +224,26 @@
   }
 
   // ---------------- Filter ----------------
-  const famOf = (c) => String(c.make || "").toUpperCase() === "BMW" || BMW_GROUPS.includes(c.engine_group) ? "bmw" : "vag";
-  // Baureihe (BMW, aus dem Suchlauf) bzw. Modell (VW-Konzern, aus Modell + Titel; Golf-Generation notfalls übers Baujahr)
+  // Baureihe (BMW, aus dem Suchlauf) bzw. Modell (andere Marken, aus Modell + Titel; Golf-Generation notfalls übers Baujahr)
   function modelOf(c) {
     if (c._m) return c._m;
     let m;
-    if (famOf(c) === "bmw") {
+    const mkey = makeOf(c);
+    const mk = String(c.make || "").toLowerCase(), model = String(c.model || "").toLowerCase();
+    const x = `${model} ${c.title || ""}`.toLowerCase();
+    if (mkey === "bmw") {
       const s = String(c.series || "").toUpperCase();
       m = ["E36", "E46", "E39", "E83", "E53"].includes(s) ? s : /^E9[0-3]$/.test(s) ? "E9x" : /^E6[01]$/.test(s) ? "E6x" : "bmw_other";
-    } else {
-      const mk = String(c.make || "").toLowerCase(), model = String(c.model || "").toLowerCase();
-      const x = `${model} ${c.title || ""}`.toLowerCase();
+    } else if (mkey === "ford") m = /c-?max/.test(x) ? "cmax" : /focus/.test(x) ? "focus" : /mondeo/.test(x) ? "mondeo" : "ford_other";
+    else if (mkey === "mazda") m = /^\s*(mazda\s*)?3\b/.test(model) || /mazda\s*3\b/.test(x) ? "mazda3" : /^\s*(mazda\s*)?6\b/.test(model) || /mazda\s*6\b/.test(x) ? "mazda6" : "mazda_other";
+    else if (mkey === "volvo") m = (x.match(/\b(s40|v50|c30|s60|v70)\b/) || [, "volvo_other"])[1];
+    else if (mkey === "toyota") m = /corolla/.test(x) ? "corolla" : "toyota_other";
+    else if (mkey === "honda") m = /civic/.test(x) ? "civic" : /accord/.test(x) ? "accord" : "honda_other";
+    else if (mkey === "hk") m = /\bi\s?30\b/.test(x) ? "i30" : /c[e']{1,2}e?d/.test(x) ? "ceed" : "hk_other";
+    else {
       if (/audi/.test(mk)) m = /\ba3\b/.test(x) ? "a3" : /\ba4\b/.test(x) ? "a4" : "vag_other";
       else if (/skoda|škoda/.test(mk)) m = /octavia/.test(x) ? "octavia" : "vag_other";
-      else if (/seat/.test(mk)) m = /leon/.test(x) ? "leon" : "vag_other";
+      else if (/seat/.test(mk)) m = /leon/.test(x) ? "leon" : /toledo/.test(x) ? "toledo" : "vag_other";
       else if (/\b(bora|jetta)\b/.test(x)) m = "jetta";
       else if (/passat/.test(x)) m = "passat";
       else if (/golf/.test(x) || /^\s*(iii|iv|vi|v)\b/.test(model)) {
@@ -259,153 +260,19 @@
   const modelShort = (m) => t("mdls_" + m) !== "mdls_" + m ? t("mdls_" + m) : modelName(m);
   const groupName = (g) => t("group_" + g) !== "group_" + g ? t("group_" + g) : g;
   const sellerClass = (c) => /privat|private/i.test(c.seller_type || "") ? "privat" : c.seller_type ? "haendler" : "unknown";
-  function inBase(c, playlist, radius = st.radius, f = st.filters) {
-    if (c.potential) return false;   // Potenzial-Autos gibt es nur im Reiter "Potenzial"
-    if (c.dup_of && st.idx.car[c.dup_of]) return false;
-    if (playlist === "archive") return c.archived || isGone(c) || (!c.eligible && !c.manual);
-    if (c.archived || isGone(c)) return false;
-    if (!c.eligible && !c.manual) return false;
-    if (playlist === "problems") return !!c.severe;
-    if (c.severe && !f.severe) return false;
-    if (radius && !inRadius(c, radius)) return false;
-    if (f.make !== "all" && famOf(c) !== f.make) return false;
-    if (f.hideEngines.length && f.hideEngines.includes(c.engine_group || "none")) return false;
-    if (f.hideModels.length && f.hideModels.includes(modelOf(c))) return false;
-    if (f.bodies.length && !f.bodies.includes(bodyClass(c))) return false;
-    if (f.priceMin > 0 && c.price_eur != null && c.price_eur < f.priceMin) return false;
-    if (f.priceMax < PRICE_TOP && c.price_eur != null && c.price_eur > f.priceMax) return false;
-    if (f.kmMax < KM_TOP && c.mileage_km != null && c.mileage_km > f.kmMax) return false;
-    if (f.yearMin > YEAR_LOW && c.year && c.year < f.yearMin) return false;
-    if (f.minScore > 0 && (c.score ?? 0) < f.minScore) return false;
-    // "nicht abgelaufen": Inserate ohne TÜV-Angabe bleiben drin (Label "TÜV ?"); "mind. 12 Monate" verlangt eine Angabe
-    if (f.tuv !== "any") { const l = huLeft(c); if (l == null ? f.tuv === "12" : l < (f.tuv === "12" ? 12 : 0)) return false; }
-    if (f.seller !== "all" && sellerClass(c) !== f.seller) return false;
-    if (f.manualOnly && c.transmission === "automatik") return false;
-    if (f.source !== "all" && c.source !== f.source) return false;
-    if (!f.showNo && canWrite() && myRating(c.id) === 1 && playlist !== "unrated") return false;
-    return true;
-  }
-  function inPlaylist(c, p) {
-    if (p === "all" || p === "archive" || p === "problems") return true;
-    if (p === "fav") { const rs = st.idx.ratings[c.id] || {}; return Object.values(rs).some(r => r.rating >= 4); }
-    if (p === "unrated") return myRating(c.id) == null;
-    if (p.startsWith("label:")) return (st.idx.carLabels[c.id] || []).includes(Number(p.slice(6)));
-    return c.engine_group === p || (GROUP_ALIAS[p] || []).includes(c.engine_group);
-  }
   function matchQuery(c, q) {
     if (!q) return true;
     const hay = [c.title, c.series, c.variant, c.engine_code, c.engine_group, c.location_text, c.zip, c.body, c.make, c.model].join(" ").toLowerCase();
     return q.toLowerCase().split(/\s+/).every(w => hay.includes(w));
   }
-  function rateOk(c) {
-    if (st.rateVal === "all") return true;
-    const uid = st.rateWho === "me" ? me().user_id : st.rateWho;
-    const r = ratingOf(c.id, uid);
-    return st.rateVal === "none" ? r == null : r === Number(st.rateVal);
-  }
-  function visibleCars(playlist = st.playlist, withRate = true) {
-    const list = st.data.cars.filter(c => inBase(c, playlist) && inPlaylist(c, playlist) && matchQuery(c, st.q) && (!withRate || rateOk(c)));
-    const by = {
-      offer: (a, b) => (b.offer_score ?? b.score ?? 0) - (a.offer_score ?? a.score ?? 0),
-      score: (a, b) => combinedScore(b) - combinedScore(a),
-      new: (a, b) => (b.first_seen || "").localeCompare(a.first_seen || ""),
-      price: (a, b) => (a.price_eur ?? 1e9) - (b.price_eur ?? 1e9),
-      dist: (a, b) => (a.dist_km ?? 1e9) - (b.dist_km ?? 1e9),
-      km: (a, b) => (a.mileage_km ?? 1e9) - (b.mileage_km ?? 1e9),
-    }[st.sort] || ((a, b) => 0);
-    return list.sort(by);
-  }
-  const sameVal = (a, b) => Array.isArray(a) ? (Array.isArray(b) && a.length === b.length && a.every(x => b.includes(x))) : a === b;
-  const sameFilters = (a, b) => !!a && !!b && Object.keys(DEFAULT_FILTERS).every(k => sameVal(a[k], b[k]));
-  const famList = (make, bmw, vag) => make === "bmw" ? bmw : make === "vag" ? vag : bmw.concat(vag);
-  function saveFilters() {
-    localStorage.setItem("g2-filters4", JSON.stringify(st.filters));
-    st.localFilters = true;
-    savePrefs({ filters: st.filters });   // auch im Konto merken (neues Gerät startet mit denselben Filtern)
-  }
-  // "ohne M47, M43" bzw. "nur E46" – je nachdem, was kürzer ist
-  function hideText(hidden, all, nameFn) {
-    const h = hidden.filter(x => all.includes(x));
-    if (!h.length) return "";
-    const shown = all.filter(x => !h.includes(x));
-    const list = (arr) => arr.slice(0, 3).map(nameFn).join(", ") + (arr.length > 3 ? ` +${arr.length - 3}` : "");
-    if (!shown.length) return t("fc_none");
-    return shown.length < h.length ? t("fc_only", { x: list(shown) }) : t("fc_without", { x: list(h) });
-  }
-
-  // Aktive Filter als Chips mit × (sofort sichtbar, was gerade ausgeblendet wird)
-  function activeChips() {
-    const f = st.filters, out = [];
-    const he = hideText(f.hideEngines, engToggles(f.make), groupName);
-    if (he) out.push(["hideEngines", he]);
-    const hm = hideText(f.hideModels, famList(f.make, BMW_MODELS, VAG_MODELS), modelShort);
-    if (hm) out.push(["hideModels", hm]);
-    if (f.bodies.length) out.push(["bodies", f.bodies.map(b => t("body_" + b)).join(", ")]);
-    if (f.priceMin > 0) out.push(["priceMin", t("fc_price_from", { n: fmtNum(f.priceMin) })]);
-    if (f.priceMax < PRICE_TOP) out.push(["priceMax", t("fc_price_to", { n: fmtNum(f.priceMax) })]);
-    if (f.kmMax < KM_TOP) out.push(["kmMax", t("fc_km_to", { n: Math.round(f.kmMax / 1000) })]);
-    if (f.yearMin > YEAR_LOW) out.push(["yearMin", t("fc_year_from", { n: f.yearMin })]);
-    if (f.minScore > 0) out.push(["minScore", t("fc_score", { n: f.minScore })]);
-    if (f.tuv !== "any") out.push(["tuv", f.tuv === "12" ? t("tuv_12") : t("fc_tuv_valid")]);
-    if (f.seller !== "all") out.push(["seller", t("seller_" + f.seller)]);
-    if (f.manualOnly) out.push(["manualOnly", t("fc_manual")]);
-    if (f.source !== "all") out.push(["source", f.source]);
-    if (f.severe) out.push(["severe", t("fc_severe")]);
-    if (f.showNo) out.push(["showNo", t("fc_show_no")]);
-    return out;
-  }
-  // Zähler am Filter-Knopf: alles außer der Marke (die steht als eigener Umschalter sichtbar oben)
-  const activeFilterCount = () => activeChips().length;
-  const myView = () => st.prefs && st.prefs.view ? normFilters(st.prefs.view) : null;
-  const inMyView = () => sameFilters(st.filters, myView());
-  // Marken-Umschalter + Filter-Knopf + aktive Filter: oben in Für dich, Top und Eindruck
-  function filterBarHtml(countFn, radCountFn) {
-    const makes = [["bmw", "BMW"], ["vag", t("make_vag_seg")], ["all", t("all")]];
-    const nf = activeFilterCount();
-    const chips = activeChips();
-    const mv = myView(), mvOn = mv && inMyView();
-    return `<div class="fbar"><div class="seg make-seg">${makes.map(([k, l]) => {
-        const n = countFn ? countFn(Object.assign({}, st.filters, { make: k })) : null;
-        return `<button data-make="${k}" class="${st.filters.make === k ? "on" : ""}">${esc(l)}${n != null ? ` <span class="cnt">${n}</span>` : ""}</button>`;
-      }).join("")}</div>
-      <button class="btn btn-sm fbtn${nf ? " on" : ""}" id="filterbtn">${ICON.filter}<span>${esc(t("filters"))}</span>${nf ? `<span class="badge">${nf}</span>` : ""}</button></div>
-      <div class="fchips">${radSelectHtml(radCountFn)}${mv ? `<button class="fchip view${mvOn ? " on" : ""}" id="myview">${mvOn ? "★" : "☆"} ${esc(t("myview"))}</button>` : ""}
-        ${chips.map(([k, l]) => `<button class="fchip" data-clear="${k}">${esc(l)} <b>×</b></button>`).join("")}
-        ${chips.length > 1 ? `<button class="fchip clear" data-clear="*">${esc(t("clear_all"))}</button>` : ""}</div>`;
-  }
-  function bindFilterBar(view, rerender) {
-    view.querySelectorAll("[data-make]").forEach(b => b.onclick = () => {
-      st.filters.make = b.dataset.make;
-      const pl = st.playlist, plFam = VAG_GROUPS.includes(pl) ? "vag" : (BMW_GROUPS.includes(pl) || GROUP_ALIAS[pl]) ? "bmw" : null;
-      if (plFam && b.dataset.make !== "all" && b.dataset.make !== plFam) st.playlist = "all";
-      saveFilters(); st.swipeQueue = null; st.fyCount = 20; rerender(); window.scrollTo(0, 0);
-    });
-    view.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => {
-      const k = b.dataset.clear;
-      if (k === "*") { const make = st.filters.make; st.filters = normFilters({ make }); }
-      else if (k === "hideEngines" || k === "hideModels") {
-        // nur die zur gewählten Marke gehörenden wieder einblenden
-        const rel = k === "hideEngines" ? engToggles(st.filters.make) : famList(st.filters.make, BMW_MODELS, VAG_MODELS);
-        st.filters[k] = st.filters[k].filter(x => !rel.includes(x));
-      }
-      else st.filters[k] = Array.isArray(DEFAULT_FILTERS[k]) ? [] : DEFAULT_FILTERS[k];
-      saveFilters(); st.swipeQueue = null; rerender();
-    });
-    const mvb = view.querySelector("#myview");
-    if (mvb) mvb.onclick = () => {
-      if (inMyView()) return openFilters(rerender);
-      st.filters = myView(); saveFilters(); st.swipeQueue = null; st.fyCount = 20;
-      rerender(); window.scrollTo(0, 0); toast(t("myview_loaded"));
-    };
-    const fb = view.querySelector("#filterbtn"); if (fb) fb.onclick = () => openFilters(rerender);
-  }
-
   // ---------------- Bausteine ----------------
   function engineChip(c) {
-    if (!c.engine_group) return `<span class="engine none">${esc(c.engine_code || t("group_none"))}</span>`;
-    const name = t("group_" + c.engine_group) !== "group_" + c.engine_group ? t("group_" + c.engine_group) : c.engine_group;
+    const k = c.engine_group;
+    if (!k || k === "UNK") return `<span class="engine none">${esc(c.engine_code || t("group_none"))}</span>`;
     const unsure = c.engine_confidence !== "sicher" ? " unsure" : "";
-    return `<span class="engine${unsure}" style="background:${GROUP_COLOR[c.engine_group] || "#ccc"}">${esc(name)}</span>`;
+    // nicht empfohlene Motoren (N46, 1.6 TDCi …): grau mit Rahmen – sofort erkennbar
+    return engRec(k) ? `<span class="engine${unsure}" style="background:${engColor(k)}">${esc(engName(k))}</span>`
+      : `<span class="engine norec${unsure}">${esc(engName(k))}</span>`;
   }
   function autoLabelText(l) {
     const k = l.key;
@@ -425,8 +292,9 @@
     return v === "lbl_" + k ? l.text : v;
   }
   const labelName = (l) => (st.lang === "ar" && l.name_ar) ? l.name_ar : l.name;
-  function tagsHtml(c, max) {
+  function tagsHtml(c, max, tap) {
     const out = [];
+    if (c.star) out.push(`<span class="tag star">⭐ ${esc(t("star_short"))}</span>`);
     if (isNew(c)) out.push(`<span class="tag good">${esc(t("lbl_new"))}</span>`);
     // Lange nicht nachgeprüft (v. a. mobile.de, wird gedrosselt geprüft): Inserat könnte schon weg sein
     const staleDays = c.last_checked && !isGone(c) ? Math.floor((Date.now() - new Date(c.last_checked).getTime()) / 864e5) : 0;
@@ -437,7 +305,8 @@
     });
     const order = { bad: 0, warn: 1, good: 2, info: 3 };
     (c.auto_labels || []).filter(l => !(l.key === "zone" || (l.key === "markt" && c.expected_price))).sort((a, b) => order[a.tone] - order[b.tone])
-      .forEach(l => out.push(`<span class="tag ${esc(l.tone)}">${esc(autoLabelText(l))}</span>`));
+      .forEach(l => out.push(tap ? `<button class="tag tap ${esc(l.tone)}" data-lsrc="${esc(l.key)}">${esc(autoLabelText(l))}${tap[l.key] ? " ⓘ" : ""}</button>`
+        : `<span class="tag ${esc(l.tone)}">${esc(autoLabelText(l))}</span>`));
     return out.slice(0, max || 99).join("");
   }
   function raterDots(c) {
@@ -446,23 +315,26 @@
       return r ? `<span class="rdot" style="background:${RATING_COLOR[r]};border-color:transparent" title="${esc(m.name)}">${esc(short(m))}</span>` : "";
     }).join("");
   }
-  const firstImg = (c) => safeUrl((c.images || [])[0]);
+  // Liste lädt nur das erste Bild (Spalte img), die Detailansicht alle (images)
+  const firstImg = (c) => safeUrl(c.img || (c.images || [])[0]);
 
-  function cardHtml(c, i) {
-    const rank = (typeof i === "number" && st.sort === "offer") ? `<span class="rank num">${i + 1}</span>` : "";
+  // Karte: Foto mit ♥ (Merken, ohne Umweg – Baymard: Speichern direkt in der Liste), Preis, Motor, km, Jahr, Entfernung, Labels
+  function cardHtml(c) {
     const img = firstImg(c);
     const d = priceDelta(c);
     const gone = isGone(c);
+    const fav = isFav(c.id);
     const stamp = gone ? t("st_deleted") : c.status === "reserved" ? t("st_reserved") : c.archived ? t("st_archived") : "";
-    return `<article class="card${gone ? " is-gone" : ""}" data-id="${esc(c.id)}">
+    return `<article class="card${gone ? " is-gone" : ""}${fav ? " is-fav" : ""}" data-id="${esc(c.id)}">
       <div class="thumb">${img ? `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(img)}" alt="">` : `<div class="noimg">—</div>`}
-        <div class="raters">${raterDots(c)}</div>${rank}${stamp ? `<div class="stamp">${esc(stamp)}</div>` : ""}</div>
+        <div class="raters">${raterDots(c)}</div>${stamp ? `<div class="stamp">${esc(stamp)}</div>` : ""}
+        <button class="heart${fav ? " on" : ""}" data-fav="${esc(c.id)}" aria-label="${esc(t("fav_btn"))}" aria-pressed="${fav}">${fav ? "♥" : "♡"}</button></div>
       <div class="c-body">
         <div class="c-head"><div class="c-title">${esc(carTitle(c))}</div>
           <div class="c-price num">${esc(fmtPrice(c.price_eur))}${d ? `<small class="${d < 0 ? "down" : "up"}">${d < 0 ? "↓ " : "↑ "}${esc(fmtNum(Math.abs(d)))} €</small>` : ""}</div></div>
         <div class="c-facts">${engineChip(c)}<span class="num"><b>${esc(fmtKm(c.mileage_km))}</b></span><span class="num">· ${esc(c.year || "–")}</span>
           <span class="num">· ${c.dist_km != null ? esc(c.dist_km + " km") : "? km"}</span></div>
-        <div class="tags">${farTag(c)}${dealHtml(c)}${tagsHtml(c, 6)}</div>
+        <div class="tags">${dealHtml(c)}${tagsHtml(c, 6)}</div>
       </div></article>`;
   }
 
@@ -470,28 +342,32 @@
   function render() {
     document.documentElement.lang = st.lang;
     document.documentElement.dir = st.lang === "ar" ? "rtl" : "ltr";
-    // g2-v15: "Eindruck" (Swipen) ist ein Knopf in "Für dich"; dafür gibt es den Reiter "Playlists"
-    const tabs = [["foryou", ICON.spark, t("tab_foryou")], ["cars", ICON.trophy, t("tab_top")], ["playlists", ICON.list, t("tab_playlists")],
-      ["feed", ICON.bell, t("tab_feed")], ["potential", ICON.bulb, t("tab_potential")], ["more", ICON.more, t("tab_more")]];
-    const activeTab = st.tab === "swipe" ? "foryou" : st.tab;
+    if (!TABS.includes(st.tab)) st.tab = OLD_TAB[st.tab] || "stars";
+    // 2.0: fünf feste Reiter, Beschriftung immer sichtbar (NN/g: Icons allein werden nicht verstanden)
+    const tabs = [["stars", ICON.star, t("tab_stars")], ["search", ICON.search, t("tab_search")], ["saved", ICON.heart, t("tab_saved")],
+      ["feed", ICON.bell, t("tab_feed")], ["more", ICON.more, t("tab_more")]];
     const unread = feedItems().filter(i => st.lastVisit && i.at > st.lastVisit).length;
+    const nFav = Object.keys(favMap()).filter(id => st.idx.car[id]).length;
     $app.innerHTML = `<div id="view"></div>
-      <nav class="tabbar">${tabs.map(([k, ic, lab]) => `<button data-tab="${k}" class="${activeTab === k ? "on" : ""}">${ic}<span>${esc(lab)}</span>${k === "feed" && unread ? `<span class="badge">${unread > 99 ? "99+" : unread}</span>` : ""}</button>`).join("")}</nav>`;
-    // Immer sichtbarer Knopf zum Link-Einfügen (nur wer schreiben darf, nicht beim Swipen)
-    if (canWrite() && ["foryou", "cars", "feed", "potential"].includes(st.tab)) {
+      <nav class="tabbar">${tabs.map(([k, ic, lab]) => `<button data-tab="${k}" class="${st.tab === k ? "on" : ""}">${ic}<span>${esc(lab)}</span>${k === "feed" && unread ? `<span class="badge">${unread > 99 ? "99+" : unread}</span>`
+        : k === "saved" && nFav ? `<span class="badge soft">${nFav}</span>` : ""}</button>`).join("")}</nav>`;
+    // Immer sichtbarer Knopf zum Link-Einfügen (nur wer schreiben darf)
+    if (canWrite() && ["search", "saved", "feed"].includes(st.tab)) {
       $app.insertAdjacentHTML("beforeend", `<button class="fab" id="fab" aria-label="${esc(t("qa_title"))}"><span>＋</span>${esc(t("qa_fab"))}</button>`);
-      $app.querySelector("#fab").onclick = () => quickAdd(null, st.tab === "potential");
+      $app.querySelector("#fab").onclick = () => quickAdd(null, st.tab === "saved" && st.savedSeg === "potential");
     }
     $app.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
-    ({ foryou: renderForYou, cars: renderCars, swipe: renderSwipe, feed: renderFeed, potential: renderPotential, playlists: renderPlaylists, more: renderMore })[st.tab]();
+    ({ stars: renderStars, search: renderSearch, saved: renderSaved, feed: renderFeed, more: renderMore })[st.tab]();
   }
   function switchTab(tab) {
-    if (st.tab === "cars") st.listScroll = window.scrollY;
-    if (tab === "playlists" && st.tab === "playlists") st.pl = null;   // nochmal antippen = zurück zur Übersicht
-    st.tab = tab;
-    if (tab === "swipe") st.swipeQueue = null;
+    tab = OLD_TAB[tab] || tab;
+    st.listScroll[st.tab] = window.scrollY;
+    if (tab === "saved" && st.tab === "saved") st.pl = null;   // nochmal antippen = zurück zur Übersicht
+    const same = tab === st.tab;
+    st.tab = tab; localStorage.setItem("g2-tab2", tab);
+    st.listN = 40;
     render();
-    window.scrollTo(0, tab === "cars" ? st.listScroll : 0);
+    window.scrollTo(0, same ? 0 : (tab === "search" ? st.listScroll.search || 0 : 0));
     if (tab === "feed") markVisited();
   }
   function lastRunText() {
@@ -514,70 +390,546 @@
     return `<span class="live off">● ${esc(t("live_off", { t: ago(s.v.last_tick) }))}</span>`;
   }
 
-  // ---------------- Umkreis-Umschalter (oben in Für dich / Top / Eindruck) ----------------
-  // "Nah" = bis 150 km + die besten Angebote von weiter weg (markiert mit ↗)
-  const RADIUS_MODES = [["near", "rad_near"], ["r300", "rad_300"], ["all", "rad_all"]];
-  function radSelectHtml(countFn) {
-    return `<label class="radsel"><span aria-hidden="true">📍</span><select id="radsel" aria-label="${esc(t("f_radius"))}">${RADIUS_MODES.map(([k, key]) => {
-      const n = countFn ? countFn(k) : null;
-      return `<option value="${k}"${st.radius === k ? " selected" : ""}>${esc(t(key))}${n != null ? ` · ${n}` : ""}</option>`;
-    }).join("")}</select></label>`;
+  // ===================================================================================================
+  // App 2.0 (07.12.2026): Sterne · Suchen · Gemerkt · Neu · Mehr – keine Blackbox, Filter frei wählbar
+  // ===================================================================================================
+  // Alle Motor-Schlüssel (engine_group): empfohlen (rec) und nicht empfohlen (für die freie Suche)
+  const ENGINES = {
+    M54B30: { mk: "bmw", rec: 1 }, M57D30O1: { mk: "bmw", rec: 1 }, M57D30O0: { mk: "bmw", rec: 1 }, M57D30O2: { mk: "bmw", rec: 1 },
+    M57D30U2: { mk: "bmw", rec: 1 }, M57D25O1: { mk: "bmw", rec: 1 }, M57D25O0: { mk: "bmw", rec: 1 }, M43: { mk: "bmw", rec: 1 },
+    M54B25: { mk: "bmw", rec: 1 }, M54B22: { mk: "bmw", rec: 1 }, M52TU: { mk: "bmw", rec: 1, sub: "150–193 PS", color: "#93c5fd" },
+    M47: { mk: "bmw", rec: 1 },
+    N4x: { mk: "bmw", label: "N42/N45/N46", sub: "Valvetronic" }, N5x: { mk: "bmw", label: "N52/N53" }, N47: { mk: "bmw", label: "N47 Diesel" },
+    N57: { mk: "bmw", label: "N57 Diesel" }, M57T2: { mk: "bmw", label: "M57 Twin-Turbo" }, BMW_OLD: { mk: "bmw", label: "M40/M42/M44/M50/M52" },
+    M51: { mk: "bmw", label: "M41/M51 Diesel" },
+    VW16: { mk: "vag", rec: 1 }, VW20: { mk: "vag", rec: 1, label: "2.0 8V", sub: "115 PS", color: "#fde68a" },
+    VW18T: { mk: "vag", rec: 1 }, VW19TDI: { mk: "vag", rec: 1, label: "1.9 TDI", sub: "90–130 PS", color: "#f59e0b" },
+    VAG_TFSI: { mk: "vag", label: "1.8 TFSI" }, VAG_D: { mk: "vag", label: "andere TDI" }, VAG_OTHER: { mk: "vag", label: "andere Benziner" },
+    F_DUR: { mk: "ford", rec: 1, label: "1.8/2.0 Duratec", sub: "125–145 PS", color: "#38bdf8" },
+    F_TDCI20: { mk: "ford", rec: 1, label: "2.0 TDCi", sub: "136–140 PS", color: "#0ea5e9" },
+    F_TDCI16: { mk: "ford", label: "1.6 TDCi (meiden)" }, F_D: { mk: "ford", label: "andere TDCi" }, F_OTHER: { mk: "ford", label: "andere Benziner" },
+    MZ_MZR: { mk: "mazda", rec: 1, label: "MZR 1.6–2.3", sub: "Benziner", color: "#fca5a5" },
+    MZ_D: { mk: "mazda", label: "Diesel" }, MZ_OTHER: { mk: "mazda", label: "andere" },
+    VO_NA: { mk: "volvo", rec: 1, label: "1.6–2.4 Sauger", sub: "Benziner", color: "#a5b4fc" },
+    VO_T: { mk: "volvo", label: "Turbo-Benziner" }, VO_D: { mk: "volvo", label: "Diesel" },
+    TY_VVTI: { mk: "toyota", rec: 1, label: "1.4/1.6 VVT-i", sub: "ab 2005", color: "#fdba74" },
+    TY_OLD: { mk: "toyota", label: "VVT-i vor 2005" }, TY_D: { mk: "toyota", label: "Diesel" },
+    HO_I: { mk: "honda", rec: 1, label: "i-VTEC", sub: "Benziner", color: "#86efac" }, HO_D: { mk: "honda", label: "Diesel" },
+    HK_GAMMA: { mk: "hk", rec: 1, label: "1.4/1.6 Gamma", sub: "Benziner", color: "#5eead4" },
+    HK_D: { mk: "hk", label: "Diesel" }, HK_OTHER: { mk: "hk", label: "andere" },
+    UNK: { mk: "*", label: "Motor unklar" },
+  };
+  const MAKES = ["bmw", "vag", "ford", "mazda", "volvo", "toyota", "honda", "hk"];
+  const MAKE_OF = { bmw: "bmw", volkswagen: "vag", vw: "vag", audi: "vag", seat: "vag", skoda: "vag", "škoda": "vag", ford: "ford",
+    mazda: "mazda", volvo: "volvo", toyota: "toyota", honda: "honda", hyundai: "hk", kia: "hk" };
+  const makeOf = (c) => MAKE_OF[String(c.make || "").toLowerCase()] || "other";
+  const makeName = (m) => t("mk_" + m);
+  const engKey = (c) => c.engine_group || "UNK";
+  function engName(k) {
+    const v = t("group_" + k);
+    if (v !== "group_" + k) return v;
+    return (ENGINES[k] && ENGINES[k].label) || k;
   }
-  function bindRadius(view, rerender) {
-    const sel = view.querySelector("#radsel");
-    if (sel) sel.onchange = () => {
-      st.radius = sel.value; localStorage.setItem("g2-radius", st.radius);
-      st.swipeQueue = null; st.fyCount = 20;
-      rerender(); window.scrollTo(0, 0);
+  const engSub = (k) => GROUP_SUB[k] || (ENGINES[k] && ENGINES[k].sub) || "";
+  const engColor = (k) => GROUP_COLOR[k] || (ENGINES[k] && ENGINES[k].color) || "#6b7280";
+  const engRec = (k) => !!(ENGINES[k] && ENGINES[k].rec);
+  const engOfMake = (mk, rec) => Object.keys(ENGINES).filter(k => ENGINES[k].mk === mk && (rec == null || !!ENGINES[k].rec === rec));
+  const fuelOf = (c) => /diesel/i.test(c.fuel || "") ? "diesel" : /benz|super/i.test(c.fuel || "") ? "benzin" : "other";
+  const PROBLEM_KEYS = ["rost", "rost_schwer", "unfall", "beschaedigt", "defekt", "motor_defekt", "getriebe_defekt", "bastler", "abgemeldet", "motor_unklar"];
+  const hasProblem = (c) => !!c.severe || (c.auto_labels || []).some(l => PROBLEM_KEYS.includes(l.key));
+  const isAdv = () => !!(st.prefs && st.prefs.adv);
+
+  // ---------- Merken (♥, persönlich) und "Nicht interessant" (ausblenden, persönlich) – in members.prefs ----------
+  const favMap = () => (st.prefs && st.prefs.favs) || {};
+  const isFav = (id) => !!favMap()[id];
+  const hiddenMap = () => (st.prefs && st.prefs.hidden) || {};
+  const isHidden = (id) => !!hiddenMap()[id];
+  const othersFav = (id) => S.members.filter(m => m.user_id !== me().user_id && m.prefs && m.prefs.favs && m.prefs.favs[id]);
+  function toggleFav(id) {
+    const f = Object.assign({}, favMap());
+    if (f[id]) delete f[id]; else f[id] = Date.now();
+    savePrefs({ favs: f }, true);
+    toast(t(f[id] ? "fav_added" : "fav_removed"));
+  }
+  function toggleHidden(id) {
+    const h = Object.assign({}, hiddenMap());
+    const was = !!h[id];
+    if (was) delete h[id]; else h[id] = Date.now();
+    savePrefs({ hidden: h }, true);
+    if (!was) toast(t("hidden_one"), { label: t("undo"), fn: () => {
+      toggleHidden(id);
+      if (st.detail) drawDetail(true); else { const y = window.scrollY; render(); window.scrollTo(0, y); }
+    } });
+  }
+
+  // ---------- Suchfilter (frei, positiv: [] = alle) ----------
+  const SF_DEFAULT = { makes: [], engines: [], models: [], recOnly: true, priceMin: 0, priceMax: 0, dist: 300, distFree: 0,
+    kmMax: 0, yearMin: 0, yearMax: 0, tuv: "any", trans: "any", bodies: [], fuel: "any", seller: "all", source: "all",
+    clean: false, severe: false, showNo: false, v: 2 };
+  const SF_ARR = ["makes", "engines", "models", "bodies"];
+  function normSF(raw) {
+    const f = Object.assign({}, SF_DEFAULT, raw || {});
+    SF_ARR.forEach(k => { f[k] = Array.isArray(f[k]) ? f[k].slice() : []; });
+    ["priceMin", "priceMax", "dist", "distFree", "kmMax", "yearMin", "yearMax"].forEach(k => { f[k] = Number(f[k]) || 0; });
+    Object.keys(f).forEach(k => { if (!(k in SF_DEFAULT)) delete f[k]; });
+    return f;
+  }
+  // Übernahme der alten Filter (v1): Marke, ausgeblendete Motoren/Baureihen, Karosserie, Schalter, TÜV
+  function sfFromOld(old) {
+    if (!old) return null;
+    const f = normSF(null);
+    f.makes = old.make === "bmw" ? ["bmw"] : old.make === "vag" ? ["vag"] : [];
+    const hidden = old.hideEngines || [];
+    if (hidden.length) {
+      const pool = (f.makes.length ? f.makes : ["bmw", "vag"]).flatMap(m => engOfMake(m, true));
+      f.engines = pool.filter(k => !hidden.includes(k));
+    }
+    const hm = old.hideModels || [];
+    if (hm.length) f.models = Object.keys(MODEL_INFO).filter(m => !hm.includes(m) && (!f.makes.length || f.makes.includes(MODEL_INFO[m].fam)));
+    f.bodies = (old.bodies || []).filter(Boolean);
+    if (old.manualOnly) f.trans = "manuell";
+    if (old.tuv === "valid" || old.tuv === "12") f.tuv = old.tuv;
+    return f;
+  }
+  function loadSF() {
+    // Konto zuerst (gleiche Suche auf allen Geräten), dann dieses Gerät, dann die alten Filter (g2-v20 und älter) übernehmen
+    const local = jget("g2-search2-" + me().user_id, null);
+    const old = (st.prefs && (st.prefs.view || st.prefs.filters)) || loadFilters();
+    return normSF((st.prefs && st.prefs.search) || local || sfFromOld(old) || null);
+  }
+  function saveSF() {
+    localStorage.setItem("g2-search2-" + me().user_id, JSON.stringify(st.sf));
+    savePrefs({ search: st.sf });
+  }
+  const distLimit = (f) => f.dist === 0 ? (f.distFree || 0) : f.dist;
+  // o: { priceMax, dist } überschreiben die Schnellwahl (Sterne haben eigene), q = Suchtext
+  function matchSF(c, f, o = {}) {
+    if (c.potential) return false;
+    if (!o.anyState && (c.archived || isGone(c))) return false;
+    if (c.dup_of && st.idx.car[c.dup_of]) return false;
+    if (!(c.listed || c.eligible || c.manual)) return false;
+    if (f.recOnly && !c.eligible && !c.manual) return false;
+    if (!f.severe && c.severe) return false;
+    if (isHidden(c.id)) return false;
+    if (!f.showNo && canWrite() && myRating(c.id) === 1) return false;
+    if (f.makes.length && !f.makes.includes(makeOf(c))) return false;
+    if (f.engines.length && !f.engines.includes(engKey(c))) return false;
+    if (f.models.length && !f.models.includes(modelOf(c))) return false;
+    const p = c.price_eur, pmax = o.priceMax != null ? o.priceMax : f.priceMax;
+    if (pmax && p != null && p > pmax) return false;
+    if (f.priceMin && p != null && p < f.priceMin) return false;
+    const dmax = o.dist != null ? o.dist : distLimit(f);
+    if (dmax && c.dist_km != null && c.dist_km > dmax) return false;
+    if (f.kmMax && c.mileage_km != null && c.mileage_km > f.kmMax) return false;
+    if (f.yearMin && c.year && c.year < f.yearMin) return false;
+    if (f.yearMax && c.year && c.year > f.yearMax) return false;
+    if (f.tuv !== "any") {
+      const l = huLeft(c);
+      if (f.tuv === "valid" ? (l != null && l < 0) : f.tuv === "12" ? (l == null || l < 12) : (l == null || l < 18)) return false;
+    }
+    if (f.trans !== "any" && c.transmission !== f.trans) return false;
+    if (f.bodies.length && !f.bodies.includes(bodyClass(c))) return false;
+    if (f.fuel !== "any" && fuelOf(c) !== f.fuel) return false;
+    if (f.seller !== "all" && sellerClass(c) !== f.seller) return false;
+    if (f.source !== "all" && c.source !== f.source) return false;
+    if (f.clean && hasProblem(c)) return false;
+    if (o.q && !matchQuery(c, o.q)) return false;
+    return true;
+  }
+  const SORTS = ["new", "price_asc", "price_desc", "km", "dist", "year", "tuv", "deal"];
+  function sortBy(list, key) {
+    const n = (v, d) => (v == null ? d : v);
+    const f = {
+      new: (a, b) => (b.first_seen || "").localeCompare(a.first_seen || ""),
+      price_asc: (a, b) => n(a.price_eur, 1e9) - n(b.price_eur, 1e9),
+      price_desc: (a, b) => n(b.price_eur, -1) - n(a.price_eur, -1),
+      km: (a, b) => n(a.mileage_km, 1e9) - n(b.mileage_km, 1e9),
+      dist: (a, b) => n(a.dist_km, 1e9) - n(b.dist_km, 1e9),
+      year: (a, b) => n(b.year, 0) - n(a.year, 0),
+      tuv: (a, b) => n(huLeft(b), -99) - n(huLeft(a), -99),
+      deal: (a, b) => n(b.deal_pct, -9) - n(a.deal_pct, -9),
+    }[key] || (() => 0);
+    return list.slice().sort(f);
+  }
+  // aktive Filter als Chips (ohne Preis/Umkreis – die stehen als Schnellwahl darüber)
+  function sfChips(f) {
+    const out = [];
+    const list = (arr, fn) => arr.slice(0, 3).map(fn).join(", ") + (arr.length > 3 ? ` +${arr.length - 3}` : "");
+    if (f.makes.length) out.push(["makes", list(f.makes, makeName)]);
+    if (f.engines.length) out.push(["engines", list(f.engines, engName)]);
+    if (!f.recOnly) out.push(["recOnly", t("sf_all_engines")]);
+    if (f.models.length) out.push(["models", list(f.models, modelShort)]);
+    if (f.priceMin) out.push(["priceMin", t("fc_price_from", { n: fmtNum(f.priceMin) })]);
+    if (f.kmMax) out.push(["kmMax", t("fc_km_to", { n: Math.round(f.kmMax / 1000) })]);
+    if (f.yearMin || f.yearMax) out.push(["year", `${f.yearMin || "…"}–${f.yearMax || "…"}`]);
+    if (f.tuv !== "any") out.push(["tuv", t("sf_tuv_" + f.tuv)]);
+    if (f.trans !== "any") out.push(["trans", t(f.trans === "manuell" ? "manual" : "automatic")]);
+    if (f.bodies.length) out.push(["bodies", list(f.bodies, b => t("body_" + b))]);
+    if (f.fuel !== "any") out.push(["fuel", t("sf_fuel_" + f.fuel)]);
+    if (f.seller !== "all") out.push(["seller", t("seller_" + f.seller)]);
+    if (f.source !== "all") out.push(["source", f.source]);
+    if (f.clean) out.push(["clean", t("sf_clean")]);
+    if (f.severe) out.push(["severe", t("fc_severe")]);
+    if (f.showNo) out.push(["showNo", t("fc_show_no")]);
+    return out;
+  }
+  function clearSF(f, k) {
+    if (k === "*") { const keep = { priceMax: f.priceMax, dist: f.dist, distFree: f.distFree }; return normSF(keep); }
+    if (k === "year") { f.yearMin = 0; f.yearMax = 0; return f; }
+    f[k] = Array.isArray(SF_DEFAULT[k]) ? [] : SF_DEFAULT[k];
+    return f;
+  }
+
+  // ---------- Schnellwahl Preis / Umkreis ----------
+  const PRICE_BANDS = [2500, 3500, 4500, 0];
+  const DIST_BANDS = [50, 100, 200, 300, 0];
+  function quickHtml(kind, cur, free) {
+    const vals = kind === "price" ? PRICE_BANDS : DIST_BANDS;
+    const lab = (v) => kind === "price" ? (v ? t("qb_price", { n: fmtNum(v) }) : t("qb_all"))
+      : (v ? `${v} km` : (free ? `${free} km ✎` : t("qb_free")));
+    return `<div class="qrow"><span class="ql">${esc(t(kind === "price" ? "qb_price_l" : "qb_dist_l"))}</span>
+      <div class="seg qseg" data-q="${kind}">${vals.map(v => `<button data-v="${v}" class="${cur === v ? "on" : ""}"><bdi>${esc(lab(v))}</bdi></button>`).join("")}</div></div>`;
+  }
+  function bindQuick(view, get, set, rerender) {
+    view.querySelectorAll("[data-q]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => {
+      const kind = s.dataset.q, v = Number(b.dataset.v);
+      if (kind === "dist" && v === 0) {
+        const cur = get("distFree") || "";
+        const ans = prompt(t("qb_free_q"), cur);
+        if (ans === null) return;
+        set("distFree", Math.max(0, parseInt(String(ans).replace(/\D/g, ""), 10) || 0));
+      }
+      set(kind === "price" ? "price" : "dist", v);
+      st.listN = 40; rerender(); window.scrollTo(0, 0);
+    }));
+  }
+
+  // ---------- Karten-Liste mit "Mehr anzeigen" ----------
+  function listHtml(cars, emptyKey) {
+    const n = st.listN || 40;
+    if (!cars.length) return `<div class="empty-state">${esc(t(emptyKey || "no_cars"))}</div>`;
+    return cars.slice(0, n).map(c => cardHtml(c)).join("") +
+      (cars.length > n ? `<button class="btn btn-block more-btn" id="more">${esc(t("show_more_n", { n: Math.min(40, cars.length - n) }))}</button>` : "");
+  }
+  function bindList(view, rerender) {
+    const list = view.querySelector("#list");
+    if (!list) return;
+    list.onclick = (e) => {
+      const fb = e.target.closest("[data-fav]");
+      if (fb) { e.stopPropagation(); toggleFav(fb.dataset.fav); const on = isFav(fb.dataset.fav); fb.classList.toggle("on", on); fb.textContent = on ? "♥" : "♡"; return; }
+      const mb = e.target.closest("#more");
+      if (mb) { const y = window.scrollY; st.listN = (st.listN || 40) + 40; rerender(); window.scrollTo(0, y); return; }
+      const a = e.target.closest(".card"); if (a) openDetail(a.dataset.id);
     };
   }
-
-
-  // ---------------- Render: Top-Liste ----------------
-  // Bewertungs-Filter: wessen Bewertung (ich / der andere) und welche Stufe
-  function rateSelectHtml() {
-    const rs = raters();
-    if (!rs.length) return "";
-    const who = canWrite() ? [["me", t("rated_me")]].concat(rs.filter(m => m.user_id !== me().user_id).map(m => [m.user_id, m.name]))
-      : rs.map(m => [m.user_id, m.name]);
-    const vals = [["5", t("r5")], ["4", t("r4")], ["3", t("r3")], ["2", t("r2")], ["1", t("r1")], ["none", t("not_rated_short")]];
-    const cur = st.rateVal === "all" ? "all" : `${st.rateWho}|${st.rateVal}`;
-    return `<select id="ratesel" class="${cur === "all" ? "" : "on"}" aria-label="${esc(t("f_rating"))}"><option value="all">${esc(t("rate_all"))}</option>${who.map(([k, n]) =>
-      `<optgroup label="${esc(n)}">${vals.map(([v, l]) => `<option value="${esc(k)}|${v}"${cur === k + "|" + v ? " selected" : ""}>${esc(n)}: ${esc(l)}</option>`).join("")}</optgroup>`).join("")}</select>`;
+  const sortLabel = (k) => t("sort2_" + k);
+  function openSort(cur, onPick) {
+    sheet(`<h2>↕ ${esc(t("sort_title"))}</h2><div class="sort-list">${SORTS.map(k => `<button class="sort-opt${k === cur ? " on" : ""}" data-s="${k}">
+      <span class="rb">${k === cur ? "●" : "○"}</span><span>${esc(sortLabel(k))}<small>${esc(t("sort2_" + k + "_x"))}</small></span></button>`).join("")}</div>`, (el, close) => {
+      el.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { close(); onPick(b.dataset.s); });
+    });
+  }
+  function toolbarHtml(n, sortKey, withFilter) {
+    const nf = withFilter ? sfChips(st.sf).length : 0;
+    return `<div class="toolbar">
+      ${withFilter ? `<button class="tb-btn${nf ? " on" : ""}" id="tb-filter">${ICON.filter}<span>${esc(t("filters"))}</span>${nf ? `<b class="badge">${nf}</b>` : ""}</button>` : ""}
+      <button class="tb-btn" id="tb-sort">↕ <span>${esc(sortLabel(sortKey))}</span></button>
+      <span class="tb-n num">${esc(t("cars_count", { n }))}</span></div>`;
   }
 
-  function renderCars() {
-    if (!canWrite() && st.rateWho === "me" && raters()[0]) st.rateWho = raters()[0].user_id;
-    st.playlist = "all";   // Playlists haben seit g2-v15 einen eigenen Reiter
+  // ---------- Reiter "Suchen" ----------
+  function searchList() {
+    return sortBy(st.data.cars.filter(c => matchSF(c, st.sf, { q: st.q })), st.sort2);
+  }
+  function renderSearch() {
     const view = document.getElementById("view");
-    const listHtml = () => {
-      const cars = visibleCars();
-      const far = farPicks(c => matchQuery(c, st.q) && rateOk(c) && (canWrite() ? myRating(c.id) !== 1 || st.filters.showNo : true));
-      return { n: cars.length, html: (cars.length ? cars.map((c, i) => cardHtml(c, i)).join("") : `<div class="empty-state">${esc(t("no_cars"))}</div>`) + farSectionHtml(far) };
-    };
-    const L = listHtml();
-    const sorts = [["offer", t("sort_offer")], ["score", t("sort_score")], ["new", t("sort_new")], ["price", t("sort_price")], ["dist", t("sort_dist")], ["km", t("sort_km")]];
-    view.innerHTML = `<header class="top">
-        <div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
-        <div class="searchbar"><input class="input" id="q" type="search" placeholder="${esc(t("search"))}" value="${esc(st.q)}"></div>
-        ${filterBarHtml((f) => st.data.cars.filter(c => inBase(c, "all", st.radius, f) && matchQuery(c, st.q)).length,
-          (m) => st.data.cars.filter(c => inBase(c, "all", m) && matchQuery(c, st.q) && rateOk(c)).length)}
-        <div class="sortrow"><span id="ncars">${esc(t("cars_count", { n: L.n }))}</span>
-          <div class="sortsel">${rateSelectHtml()}<select id="sort" aria-label="${esc(t("sort"))}">${sorts.map(([k, l]) => `<option value="${k}"${st.sort === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div></div>
+    const f = st.sf;
+    const cars = searchList();
+    const chips = sfChips(f);
+    view.innerHTML = `<header class="top flow"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
+        <div class="searchbar"><input class="input" id="q" type="search" placeholder="${esc(t("search2"))}" value="${esc(st.q)}"></div>
+        ${quickHtml("price", f.priceMax)}${quickHtml("dist", f.dist, f.distFree)}
+        ${chips.length ? `<div class="fchips">${chips.map(([k, l]) => `<button class="fchip" data-clear="${k}">${esc(l)} <b>×</b></button>`).join("")}
+          ${chips.length > 1 ? `<button class="fchip clear" data-clear="*">${esc(t("clear_all"))}</button>` : ""}</div>` : ""}
       </header>
+      ${toolbarHtml(cars.length, st.sort2, true)}
       <main class="content">${S.mode === "demo" ? `<div class="demo-banner">${esc(t("demo_mode"))} · ${esc(me().name)}</div>` : ""}
-        <div id="list">${L.html}</div></main>`;
+        <div id="list">${listHtml(cars, "no_cars")}</div></main>`;
     const q = view.querySelector("#q");
-    q.oninput = () => { st.q = q.value; const l = listHtml(); view.querySelector("#list").innerHTML = l.html; view.querySelector("#ncars").textContent = t("cars_count", { n: l.n }); };
-    view.querySelector("#sort").onchange = (e) => { st.sort = e.target.value; localStorage.setItem("g2-sort2", st.sort); renderCars(); };
-    const rsel = view.querySelector("#ratesel");
-    if (rsel) rsel.onchange = () => {
-      if (rsel.value === "all") { st.rateVal = "all"; } else { const [w, v] = rsel.value.split("|"); st.rateWho = w; st.rateVal = v; }
-      renderCars();
+    q.oninput = () => { st.q = q.value; st.listN = 40; const l = searchList(); view.querySelector("#list").innerHTML = listHtml(l, "no_cars"); view.querySelector(".tb-n").textContent = t("cars_count", { n: l.length }); };
+    bindQuick(view, (k) => st.sf[k], (k, v) => { if (k === "price") st.sf.priceMax = v; else if (k === "dist") st.sf.dist = v; else st.sf[k] = v; saveSF(); }, renderSearch);
+    view.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => { st.sf = clearSF(st.sf, b.dataset.clear); saveSF(); st.listN = 40; renderSearch(); });
+    view.querySelector("#tb-filter").onclick = () => openFilters2(renderSearch);
+    view.querySelector("#tb-sort").onclick = () => openSort(st.sort2, (k) => { st.sort2 = k; localStorage.setItem("g2-sort3", k); st.listN = 40; renderSearch(); window.scrollTo(0, 0); });
+    bindList(view, renderSearch);
+  }
+
+  // ---------- Reiter "Sterne" ----------
+  const STAR_CRIT = ["rec", "tuv", "labels", "km", "price", "photos", "text"];
+  function starList() {
+    const f = st.sf;
+    // Sterne: eigene Preis-/Umkreis-Schnellwahl; aus der Suche gelten nur Marke, Motor, Modell, Karosserie, Getriebe
+    const base = normSF({ makes: f.makes, engines: f.engines, models: f.models, bodies: f.bodies, trans: f.trans, recOnly: true });
+    return sortBy(st.data.cars.filter(c => c.star && matchSF(c, base, { priceMax: st.starQ.price, dist: st.starQ.dist === 0 ? (st.starQ.free || 0) : st.starQ.dist })), st.starSort);
+  }
+  function renderStars() {
+    const view = document.getElementById("view");
+    const cars = starList();
+    const own = st.sf.makes.length || st.sf.engines.length || st.sf.models.length || st.sf.bodies.length || st.sf.trans !== "any";
+    view.innerHTML = `<header class="top flow"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
+        <div class="stars-head"><h2>⭐ ${esc(t("stars_title"))}</h2><p>${esc(t("stars_sub"))}</p>
+          <details class="stars-why"><summary>${esc(t("stars_what"))}</summary><ul>${STAR_CRIT.map(k => `<li>✓ ${esc(t("starc_" + k))}</li>`).join("")}</ul></details>
+          ${own ? `<div class="stars-own">${esc(t("stars_own"))} <button class="linkbtn" id="st-edit">${esc(t("change"))}</button></div>` : ""}</div>
+        ${quickHtml("price", st.starQ.price)}${quickHtml("dist", st.starQ.dist, st.starQ.free)}
+      </header>
+      ${toolbarHtml(cars.length, st.starSort, false)}
+      <main class="content">
+        ${showPushHint() ? `<div class="push-hint"><div class="ph-ic">🔔</div><div class="ph-tx"><b>${esc(t("push_hint_t"))}</b><span>${esc(t("push_hint_x"))}</span></div>
+          <button class="btn btn-sm btn-primary" id="ph-go">${esc(t("push_setup"))}</button><button class="ph-x" id="ph-x" aria-label="${esc(t("close"))}">×</button></div>` : ""}
+        <div id="list">${listHtml(cars, "stars_empty")}</div></main>`;
+    bindQuick(view, (k) => k === "distFree" ? st.starQ.free : st.starQ[k], (k, v) => {
+      if (k === "distFree") st.starQ.free = v; else st.starQ[k] = v;
+      localStorage.setItem("g2-starq", JSON.stringify(st.starQ));
+    }, renderStars);
+    view.querySelector("#tb-sort").onclick = () => openSort(st.starSort, (k) => { st.starSort = k; localStorage.setItem("g2-starsort", k); renderStars(); });
+    const se = view.querySelector("#st-edit"); if (se) se.onclick = () => openFilters2(renderStars);
+    const phg = view.querySelector("#ph-go"); if (phg) phg.onclick = () => openPush();
+    const phx = view.querySelector("#ph-x"); if (phx) phx.onclick = () => { savePrefs({ push_hint: 1 }, true); renderStars(); };
+    bindList(view, renderStars);
+  }
+
+  // ---------- Reiter "Gemerkt" ----------
+  function savedSegs() {
+    const segs = [["mine", t("saved_mine")], ["family", t("saved_family")]];
+    if (st.data.cars.some(c => c.potential)) segs.push(["potential", "💡 " + t("tab_potential")]);
+    if (isAdv()) segs.push(["playlists", "📂 " + t("tab_playlists")]);
+    return segs;
+  }
+  function savedCars(seg) {
+    const cars = st.data.cars.filter(c => !(c.dup_of && st.idx.car[c.dup_of]));
+    if (seg === "mine") { const f = favMap(); return cars.filter(c => f[c.id]).sort((a, b) => f[b.id] - f[a.id]); }
+    if (seg === "family") {
+      return cars.filter(c => !c.potential && (othersFav(c.id).length || isFav(c.id) || Object.values(st.idx.ratings[c.id] || {}).some(r => r.rating >= 4)))
+        .sort((a, b) => (a.archived || isGone(a) ? 1 : 0) - (b.archived || isGone(b) ? 1 : 0) || (b.first_seen || "").localeCompare(a.first_seen || ""));
+    }
+    if (seg === "potential") return cars.filter(c => c.potential).sort((a, b) => (b.first_seen || "").localeCompare(a.first_seen || ""));
+    return [];
+  }
+  function renderSaved() {
+    const segs = savedSegs();
+    if (!segs.some(s => s[0] === st.savedSeg)) st.savedSeg = "mine";
+    if (st.savedSeg === "playlists") return renderPlaylists(true);
+    const view = document.getElementById("view");
+    const cars = savedCars(st.savedSeg);
+    const nameOf = (uid) => (S.members.find(m => m.user_id === uid) || {}).name || "";
+    const who = (c) => {
+      const p = othersFav(c.id).map(m => m.name);
+      const r = Object.entries(st.idx.ratings[c.id] || {}).filter(([u, x]) => x.rating >= 4 && u !== me().user_id).map(([u]) => nameOf(u));
+      const all = [...new Set(p.concat(r))].filter(Boolean);
+      return all.length ? `<div class="pot-by">♥ ${esc(all.join(", "))}</div>` : "";
     };
-    bindFilterBar(view, renderCars);
-    bindRadius(view, renderCars);
-    view.querySelector("#list").onclick = (e) => { const a = e.target.closest(".card"); if (a) openDetail(a.dataset.id); };
+    view.innerHTML = `<header class="top flow"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
+        <div class="pl-head"><h2>♥ ${esc(t("tab_saved"))}</h2><p>${esc(t("saved_hint_" + st.savedSeg))}</p></div>
+        ${savedSegHtml()}</header>
+      <main class="content"><div id="list">${cars.length ? cars.map(c => cardHtml(c).replace('<div class="tags">', who(c) + '<div class="tags">')).join("")
+        : `<div class="empty-state">${esc(t("saved_empty_" + st.savedSeg))}</div>`}</div></main>`;
+    bindSavedSeg(view);
+    bindList(view, renderSaved);
+  }
+  function savedSegHtml() {
+    return `<div class="seg savedseg">${savedSegs().map(([k, l]) => `<button data-sg="${k}" class="${st.savedSeg === k ? "on" : ""}">${esc(l)} <span class="cnt">${k === "playlists" ? st.data.labels.length : savedCars(k).length}</span></button>`).join("")}</div>`;
+  }
+  function bindSavedSeg(view) {
+    view.querySelectorAll("[data-sg]").forEach(b => b.onclick = () => { st.savedSeg = b.dataset.sg; st.pl = null; localStorage.setItem("g2-savedseg", st.savedSeg); renderSaved(); window.scrollTo(0, 0); });
+  }
+
+  // ---------- Filter-Fenster 2.0: Häkchen-Listen, Anzahl an jeder Option, unten "123 Autos anzeigen" ----------
+  function openFilters2(after) {
+    const f = normSF(JSON.parse(JSON.stringify(st.sf)));
+    const qo = { q: st.q };
+    const count = () => st.data.cars.filter(c => matchSF(c, f, qo)).length;
+    const countBy = (key, fn, extra) => {
+      const ff = Object.assign({}, f, { [key]: Array.isArray(f[key]) ? [] : SF_DEFAULT[key] }, extra || {}), n = {};
+      st.data.cars.forEach(c => { if (matchSF(c, ff, qo)) { const k = fn(c); n[k] = (n[k] || 0) + 1; } });
+      return n;
+    };
+    const check = (key, v, label, sub, n, col) => {
+      const on = f[key].includes(v);
+      return `<button class="ck${on ? " on" : ""}${!n && !on ? " zero" : ""}" data-ck="${key}" data-v="${esc(v)}" aria-pressed="${on}">
+        <i class="box">${on ? "✓" : ""}</i>${col ? `<i class="dot" style="background:${col}"></i>` : ""}<span class="ckl">${esc(label)}${sub ? `<small><bdi dir="ltr">${esc(sub)}</bdi></small>` : ""}</span><span class="cnt">${n || 0}</span></button>`;
+    };
+    const allBtn = (key) => `<button class="ck all${f[key].length ? "" : " on"}" data-all="${key}"><i class="box">${f[key].length ? "" : "✓"}</i><span class="ckl">${esc(t("sf_any"))}</span></button>`;
+    const seg = (key, opts) => `<div class="seg" data-k="${key}">${opts.map(([v, l]) => `<button data-v="${esc(v)}" class="${String(f[key]) === String(v) ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
+    const num = (key, ph) => `<input class="input num-in" inputmode="numeric" data-num="${key}" value="${f[key] || ""}" placeholder="${esc(ph)}">`;
+    const sw = (key, label, hint) => `<div class="toggle-row"><span>${esc(label)}${hint ? `<small>${esc(hint)}</small>` : ""}</span><button class="switch${f[key] ? " on" : ""}" data-sw="${key}"></button></div>`;
+    sheet("", (el, close) => {
+      const draw = () => {
+        const nMk = countBy("makes", makeOf), nEng = countBy("engines", engKey), nMod = countBy("models", modelOf), nBody = countBy("bodies", bodyClass);
+        const mks = f.makes.length ? f.makes : MAKES.filter(m => nMk[m]);
+        const engBlock = (mk) => {
+          const keys = engOfMake(mk, f.recOnly ? true : null).filter(k => nEng[k] || f.engines.includes(k) || engRec(k));
+          if (!keys.length) return "";
+          return `${mks.length > 1 ? `<div class="fsub">${esc(makeName(mk))}</div>` : ""}<div class="cks">${keys.map(k => check("engines", k, engName(k), engSub(k) + (engRec(k) ? "" : " · " + t("not_rec")), nEng[k], engColor(k))).join("")}</div>`;
+        };
+        const models = Object.keys(MODEL_INFO).filter(m => (nMod[m] || f.models.includes(m)) && (!f.makes.length || f.makes.includes(MODEL_INFO[m].fam)));
+        el.innerHTML = `<div class="grab"></div><h2>${esc(t("filters"))}</h2>
+          <p class="sheet-hint">${esc(t("sf_hint"))}</p>
+          <div class="fsec"><div class="fl">${esc(t("f_make"))}</div><div class="cks">${allBtn("makes")}${MAKES.filter(m => nMk[m] || f.makes.includes(m)).map(m => check("makes", m, makeName(m), "", nMk[m])).join("")}</div></div>
+          <div class="fsec" id="fs-engines"><div class="fl">${esc(t("f_engine"))}</div>
+            ${sw("recOnly", t("sf_rec_only"), t("sf_rec_only_x"))}
+            <div class="cks">${allBtn("engines")}</div>${mks.map(engBlock).join("")}</div>
+          ${models.length ? `<div class="fsec"><div class="fl">${esc(t("f_model"))}</div><div class="cks">${allBtn("models")}${models.map(m => check("models", m, modelName(m), (MODEL_INFO[m] || {}).years || "", nMod[m])).join("")}</div></div>` : ""}
+          <div class="fsec"><div class="fl">${esc(t("f_price"))}</div><div class="two">${num("priceMin", t("from") + " €")}${num("priceMax", t("to") + " € (" + t("sf_any") + ")")}</div></div>
+          <div class="fsec"><div class="fl">${esc(t("f_radius"))}</div>${seg("dist", DIST_BANDS.map(v => [v, v ? v + " km" : t("qb_free")]))}
+            ${f.dist === 0 ? `<div style="margin-top:8px">${num("distFree", t("sf_dist_free"))}</div>` : ""}</div>
+          <div class="fsec"><div class="fl">${esc(t("f_km"))}</div>${seg("kmMax", [[0, t("sf_any")], [150000, "150 Tkm"], [200000, "200 Tkm"], [250000, "250 Tkm"], [300000, "300 Tkm"]])}</div>
+          <div class="fsec"><div class="fl">${esc(t("f_year"))}</div><div class="two">${num("yearMin", t("from"))}${num("yearMax", t("to"))}</div></div>
+          <div class="fsec"><div class="fl">${esc(t("tuv"))}</div>${seg("tuv", [["any", t("tuv_any")], ["valid", t("sf_tuv_valid")], ["12", t("sf_tuv_12")], ["fresh", t("sf_tuv_fresh")]])}</div>
+          <div class="fsec"><div class="fl">${esc(t("f_trans"))}</div>${seg("trans", [["any", t("sf_any")], ["manuell", t("manual")], ["automatik", t("automatic")]])}</div>
+          <div class="fsec"><div class="fl">${esc(t("f_body"))}</div><div class="cks">${allBtn("bodies")}${["limo", "touring", "coupe", "cabrio", "compact"].filter(b => nBody[b] || f.bodies.includes(b)).map(b => check("bodies", b, t("body_" + b), "", nBody[b])).join("")}</div></div>
+          <div class="fsec"><div class="fl">${esc(t("f_fuel"))}</div>${seg("fuel", [["any", t("sf_any")], ["benzin", t("sf_fuel_benzin")], ["diesel", t("sf_fuel_diesel")]])}</div>
+          <div class="fsec"><div class="fl">${esc(t("sf_state"))}</div>
+            ${sw("clean", t("sf_clean"), t("sf_clean_x"))}${sw("severe", t("show_severe"))}${canWrite() ? sw("showNo", t("show_no")) : ""}</div>
+          <div class="fsec"><div class="fl">${esc(t("f_seller"))}</div>${seg("seller", [["all", t("all")], ["privat", t("seller_privat")], ["haendler", t("seller_haendler")]])}</div>
+          <div class="fsec"><div class="fl">${esc(t("source"))}</div>${seg("source", [["all", t("all")], ["kleinanzeigen", "Kleinanz."], ["mobile.de", "mobile"], ["autoscout24", "Scout24"]])}</div>
+          <div class="d-actions sticky"><button class="btn" id="fr">${esc(t("reset"))}</button><button class="btn btn-primary" id="fa">${esc(t("show_n", { n: count() }))}</button></div>`;
+        const redraw = () => { const y = el.scrollTop; draw(); el.scrollTop = y; };
+        el.querySelectorAll("[data-ck]").forEach(b => b.onclick = () => {
+          const k = b.dataset.ck, v = b.dataset.v;
+          f[k] = f[k].includes(v) ? f[k].filter(x => x !== v) : f[k].concat([v]);
+          if (k === "makes") f.engines = f.engines.filter(e => !f.makes.length || f.makes.includes((ENGINES[e] || {}).mk));
+          redraw();
+        });
+        el.querySelectorAll("[data-all]").forEach(b => b.onclick = () => { f[b.dataset.all] = []; redraw(); });
+        el.querySelectorAll("[data-k]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => {
+          const k = s.dataset.k; f[k] = ["dist", "kmMax"].includes(k) ? Number(b.dataset.v) : b.dataset.v; redraw();
+        }));
+        el.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => {
+          f[b.dataset.sw] = !f[b.dataset.sw];
+          if (b.dataset.sw === "recOnly" && f.recOnly) f.engines = f.engines.filter(engRec);
+          redraw();
+        });
+        el.querySelectorAll("[data-num]").forEach(i => i.onchange = () => { f[i.dataset.num] = parseInt(String(i.value).replace(/\D/g, ""), 10) || 0; redraw(); });
+        el.querySelector("#fr").onclick = () => { Object.assign(f, normSF({ dist: f.dist, distFree: f.distFree })); redraw(); };
+        el.querySelector("#fa").onclick = () => { st.sf = normSF(f); saveSF(); st.listN = 40; close(); (after || render)(); window.scrollTo(0, 0); };
+      };
+      draw();
+    });
+  }
+
+  // ---------- Willkommens-Assistent (2.0): Suche in 1 Minute einrichten – einmal pro Person, wiederholbar ----------
+  const WIZ_VERSION = 2;
+  function maybeWizard() {
+    const seen = Math.max(Number(st.prefs.tour) || 0, Number(localStorage.getItem("g2-tour-" + me().user_id)) || 0);
+    if (seen < WIZ_VERSION) wizard();
+  }
+  function wizard() {
+    const f = normSF(JSON.parse(JSON.stringify(st.sf)));
+    if (!f.makes.length) f.makes = ["bmw"];
+    let step = 0;
+    const finish = (skip) => {
+      document.getElementById("wiz")?.remove();
+      localStorage.setItem("g2-tour-" + me().user_id, String(WIZ_VERSION));
+      savePrefs({ tour: WIZ_VERSION }, true);
+      if (!skip) { st.sf = normSF(f); saveSF(); st.starQ.price = f.priceMax; st.starQ.dist = f.dist; localStorage.setItem("g2-starq", JSON.stringify(st.starQ)); }
+      st.tab = "stars"; localStorage.setItem("g2-tab2", "stars"); render(); window.scrollTo(0, 0);
+      if (!skip) toast(t("wiz_saved"));
+    };
+    const box = document.createElement("div");
+    box.id = "wiz"; box.className = "wiz";
+    document.body.appendChild(box);
+    const engChoices = () => f.makes.flatMap(mk => {
+      const keys = engOfMake(mk, true);
+      if (mk !== "bmw") return keys.map(k => [k, [k]]);
+      return [["M43", ["M43"]], ["M54B22", ["M54B22"]], ["M54B25", ["M54B25"]], ["M54B30", ["M54B30"]], ["M52TU", ["M52TU"]], ["M57", M57_VARIANTS], ["M47", ["M47"]]];
+    });
+    const engOn = (keys) => !f.engines.length || keys.every(k => f.engines.includes(k));
+    const steps = [
+      () => `<div class="wz-hero">🚗</div><h2>${esc(t("wiz_t0", { name: me().name }))}</h2><p>${esc(t("wiz_x0"))}</p>
+        <div class="lang-switch wz-lang"><button data-wl="de" class="${st.lang === "de" ? "on" : ""}">Deutsch</button><button data-wl="ar" class="${st.lang === "ar" ? "on" : ""}">العربية</button></div>`,
+      () => `<h2>${esc(t("wiz_t1"))}</h2><p>${esc(t("wiz_x1"))}</p><div class="wz-grid">${MAKES.map(m => `<button class="wz-card${f.makes.includes(m) ? " on" : ""}" data-mk="${m}"><b>${esc(makeName(m))}</b><small>${esc(t("mkx_" + m))}</small></button>`).join("")}</div>`,
+      () => `<h2>${esc(t("wiz_t2"))}</h2><p>${esc(t("wiz_x2"))}</p><div class="wz-list">${engChoices().map(([k, keys]) => `<button class="wz-row${engOn(keys) ? " on" : ""}" data-eng="${esc(keys.join(","))}">
+          <i class="box">${engOn(keys) ? "✓" : ""}</i><span><b>${esc(k === "M57" ? t("wiz_m57") : engName(k))}</b><small>${esc(t("engx_" + k) !== "engx_" + k ? t("engx_" + k) : engSub(k))}</small></span></button>`).join("")}</div>
+        <div class="toggle-row"><span>${esc(t("sf_rec_only"))}<small>${esc(t("wiz_rec_x"))}</small></span><button class="switch${f.recOnly ? " on" : ""}" id="wz-rec"></button></div>`,
+      () => `<h2>${esc(t("wiz_t3"))}</h2><p>${esc(t("wiz_x3"))}</p><div class="wz-list">${PRICE_BANDS.map(v => `<button class="wz-row big${f.priceMax === v ? " on" : ""}" data-price="${v}"><i class="box">${f.priceMax === v ? "●" : ""}</i><span><b>${esc(v ? t("qb_price_long", { n: fmtNum(v) }) : t("wiz_price_all"))}</b></span></button>`).join("")}</div>`,
+      () => `<h2>${esc(t("wiz_t4"))}</h2><p>${esc(t("wiz_x4"))}</p><div class="wz-list">${DIST_BANDS.filter(Boolean).concat([0]).map(v => `<button class="wz-row big${f.dist === v ? " on" : ""}" data-dist="${v}"><i class="box">${f.dist === v ? "●" : ""}</i><span><b>${esc(v ? t("wiz_dist", { n: v }) : t("wiz_dist_all"))}</b></span></button>`).join("")}</div>`,
+      () => `<h2>${esc(t("wiz_t5"))}</h2><p>${esc(t("wiz_x5"))}</p>
+        <div class="fl">${esc(t("f_body"))}</div><div class="wz-grid">${["limo", "touring", "coupe", "cabrio"].map(b => `<button class="wz-card${!f.bodies.length || f.bodies.includes(b) ? " on" : ""}" data-body="${b}"><b>${esc(t("body_" + b))}</b></button>`).join("")}</div>
+        <div class="fl" style="margin-top:14px">${esc(t("f_trans"))}</div><div class="seg" id="wz-trans">${[["any", t("sf_any")], ["manuell", t("manual")], ["automatik", t("automatic")]].map(([v, l]) => `<button data-v="${v}" class="${f.trans === v ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`,
+      () => `<div class="wz-hero">✅</div><h2>${esc(t("wiz_t6"))}</h2><div class="wz-how">
+          <div><b>⭐ ${esc(t("tab_stars"))}</b><span>${esc(t("wiz_how_stars"))}</span></div>
+          <div><b>🔍 ${esc(t("tab_search"))}</b><span>${esc(t("wiz_how_search"))}</span></div>
+          <div><b>♥ ${esc(t("tab_saved"))}</b><span>${esc(t("wiz_how_saved"))}</span></div>
+          <div><b>🔔 ${esc(t("tab_feed"))}</b><span>${esc(t("wiz_how_feed"))}</span></div></div>`,
+    ];
+    const draw = () => {
+      const last = step === steps.length - 1;
+      box.innerHTML = `<div class="wz-card-main"><div class="wz-top"><span class="wz-steps">${steps.map((_, i) => `<i class="${i <= step ? "on" : ""}"></i>`).join("")}</span>
+          ${last ? "" : `<button class="linkbtn" id="wz-skip">${esc(t("wiz_skip"))}</button>`}</div>
+        <div class="wz-body">${steps[step]()}</div>
+        <div class="wz-nav">${step ? `<button class="btn" id="wz-back">${st.lang === "ar" ? "›" : "‹"} ${esc(t("back"))}</button>` : "<span></span>"}
+          <button class="btn btn-primary" id="wz-next">${esc(step === 0 ? t("wiz_start") : last ? t("wiz_done") : t("next"))}</button></div></div>`;
+      box.querySelector("#wz-next").onclick = () => { if (last) finish(false); else { step++; draw(); box.scrollTop = 0; } };
+      const bk = box.querySelector("#wz-back"); if (bk) bk.onclick = () => { step--; draw(); };
+      const sk = box.querySelector("#wz-skip"); if (sk) sk.onclick = () => finish(true);
+      box.querySelectorAll("[data-mk]").forEach(b => b.onclick = () => {
+        const m = b.dataset.mk; f.makes = f.makes.includes(m) ? f.makes.filter(x => x !== m) : f.makes.concat([m]);
+        f.engines = f.engines.filter(e => f.makes.includes((ENGINES[e] || {}).mk)); draw();
+      });
+      box.querySelectorAll("[data-eng]").forEach(b => b.onclick = () => {
+        const keys = b.dataset.eng.split(",");
+        if (!f.engines.length) f.engines = engChoices().flatMap(([, ks]) => ks);
+        f.engines = engOn(keys) ? f.engines.filter(k => !keys.includes(k)) : f.engines.concat(keys);
+        if (engChoices().every(([, ks]) => engOn(ks))) f.engines = [];   // alle an = keine Einschränkung
+        draw();
+      });
+      const wr = box.querySelector("#wz-rec"); if (wr) wr.onclick = () => { f.recOnly = !f.recOnly; draw(); };
+      box.querySelectorAll("[data-price]").forEach(b => b.onclick = () => { f.priceMax = Number(b.dataset.price); draw(); });
+      box.querySelectorAll("[data-dist]").forEach(b => b.onclick = () => { f.dist = Number(b.dataset.dist); if (!f.dist) f.distFree = 0; draw(); });
+      box.querySelectorAll("[data-body]").forEach(b => b.onclick = () => {
+        const all = ["limo", "touring", "coupe", "cabrio"], v = b.dataset.body;
+        let cur = f.bodies.length ? f.bodies.slice() : all.slice();
+        cur = cur.includes(v) ? cur.filter(x => x !== v) : cur.concat([v]);
+        f.bodies = cur.length === all.length || !cur.length ? [] : cur; draw();
+      });
+      box.querySelectorAll("#wz-trans button").forEach(b => b.onclick = () => { f.trans = b.dataset.v; draw(); });
+      box.querySelectorAll("[data-wl]").forEach(b => b.onclick = () => {
+        st.lang = b.dataset.wl; localStorage.setItem("g2-lang", st.lang); S.updateMe({ lang: st.lang }).catch(() => { });
+        render(); draw();
+      });
+    };
+    draw();
+  }
+
+  // ---------- Detail-Zusätze: Stern-Checkliste, Label-Belege, Übersetzen ----------
+  function starBoxHtml(c) {
+    if (!Array.isArray(c.star_fail)) return "";
+    const fails = c.star_fail;
+    return `<section class="box starbox${c.star ? " is-star" : ""}"><h3>${c.star ? "⭐ " + esc(t("star_yes")) : esc(t("star_no"))}</h3>
+      <ul class="starcrit">${STAR_CRIT.map(k => `<li class="${fails.includes(k) ? "x" : "ok"}">${fails.includes(k) ? "✗" : "✓"} ${esc(t("starc_" + k))}</li>`).join("")}</ul></section>`;
+  }
+  function showLabelSrc(c, key) {
+    const x = (st.detail && st.detail.extra) || {};
+    const src = (x.label_src || {})[key];
+    const lab = (c.auto_labels || []).find(l => l.key === key);
+    sheet(`<h2>${esc(lab ? autoLabelText(lab) : key)}</h2><p class="sheet-hint">${esc(t(src ? "lbl_src_hint" : "lbl_src_none"))}</p>
+      ${src ? `<blockquote class="lsrc">${highlight(src)}</blockquote>` : ""}<div class="d-actions"><button class="btn btn-block" id="lsx">${esc(t("close"))}</button></div>`,
+      (el, close) => { el.querySelector("#lsx").onclick = close; });
+  }
+  async function translateDesc(text) {
+    const to = st.lang === "ar" ? "ar" : "de", from = to === "ar" ? "de" : "auto";
+    const parts = [], words = String(text || "").split(/(\n+)/);
+    let cur = "";
+    words.forEach(w => { if ((cur + w).length > 1400) { parts.push(cur); cur = ""; } cur += w; });
+    if (cur) parts.push(cur);
+    const out = [];
+    for (const p of parts) out.push(p.trim() ? await translate(p, from, to) : p);
+    return out.join("");
+  }
+  function waShare(c) {
+    const app = location.origin + location.pathname + "?car=" + encodeURIComponent(c.id);
+    const txt = `${carTitle(c)} · ${fmtPrice(c.price_eur)}\n${t("wa_app")}: ${app}${c.url ? "\n" + t("wa_listing") + ": " + c.url : ""}`;
+    window.open("https://wa.me/?text=" + encodeURIComponent(txt), "_blank", "noopener");
   }
 
   // ---------------- Filter-Sheet ----------------
@@ -588,122 +940,6 @@
     if (onMount) onMount($sheet.querySelector(".sheet"), close);
     return close;
   }
-  // Filter-Fenster: alles auf einer Seite, Auswahl per Antippen, unten "123 Autos anzeigen" mit Live-Zahl
-  function openFilters(after) {
-    const f = normFilters(JSON.parse(JSON.stringify(st.filters)));
-    const count = () => st.data.cars.filter(c => inBase(c, "all", st.radius, f)).length;
-    // Zahlen an Motor-/Baureihen-Schaltern: wie viele Autos (mit allen anderen Filtern) diesen Motor / diese Baureihe haben
-    const countBy = (key, fn) => {
-      const ff = Object.assign({}, f, { [key]: [] }), n = {};
-      st.data.cars.forEach(c => { if (inBase(c, "all", st.radius, ff)) { const k = fn(c); n[k] = (n[k] || 0) + 1; } });
-      return n;
-    };
-    // An/Aus-Schalter: angehakt = wird angezeigt, antippen = ausblenden (durchgestrichen)
-    const toggles = (key, items) => `<div class="tchips" data-hide="${key}">${items.map(([v, l, sub, col, n]) => {
-      const off = f[key].includes(v);
-      return `<button class="tchip${off ? " off" : ""}${!n && !off ? " zero" : ""}" data-v="${esc(v)}" aria-pressed="${!off}">
-        <i class="mk" ${col ? `style="background:${col}"` : ""}>${off ? "✕" : "✓"}</i><span class="tl">${esc(l)}${sub ? `<small><bdi dir="ltr">${esc(sub)}</bdi></small>` : ""}</span><span class="cnt">${n || 0}</span></button>`;
-    }).join("")}</div>`;
-    const allNone = (key, fam) => `<span class="acts"><button data-all="${key}" data-fam="${fam}">${esc(t("all_on"))}</button><button data-none="${key}" data-fam="${fam}">${esc(t("all_off"))}</button></span>`;
-    const famItems = (key, fam) => key === "hideEngines" ? (fam === "bmw" ? BMW_GROUPS.concat(["none"]) : VAG_GROUPS) : (fam === "bmw" ? BMW_MODELS : VAG_MODELS);
-    const multi =(key, opts) => `<div class="chips wrap" data-multi="${key}">${opts.map(([v, l, col]) =>
-      `<button class="chip${f[key].includes(v) ? " on" : ""}" data-v="${esc(v)}">${col ? `<i class="dot" style="background:${col}"></i>` : ""}${esc(l)}</button>`).join("")}</div>`;
-    const seg = (key, opts) => `<div class="seg" data-k="${key}">${opts.map(([v, l]) => `<button data-v="${esc(v)}" class="${String(f[key]) === String(v) ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
-    const range = (id, min, max, step, val) => `<div class="range-row"><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"></div>`;
-    const txt = {
-      priceMin: () => f.priceMin > 0 ? fmtPrice(f.priceMin) : t("any_value"),
-      priceMax: () => f.priceMax < PRICE_TOP ? fmtPrice(f.priceMax) : t("any_value"),
-      kmMax: () => f.kmMax < KM_TOP ? fmtNum(f.kmMax) + " km" : t("any_value"),
-      yearMin: () => f.yearMin > YEAR_LOW ? String(f.yearMin) : t("any_value"),
-    };
-    const draw = (el) => {
-      const nEng = countBy("hideEngines", c => c.engine_group || "none"), nMod = countBy("hideModels", modelOf);
-      const groups = engToggles(f.make).filter(g => g !== "none" || nEng.none || f.hideEngines.includes("none"));
-      const fams = f.make === "all" ? ["bmw", "vag"] : [f.make];
-      const mv = myView(), mvSame = sameFilters(f, mv);
-      const modelBlock = (fam) => {
-        const items = (fam === "bmw" ? BMW_MODELS : VAG_MODELS).filter(m => nMod[m] || f.hideModels.includes(m))
-          .map(m => [m, modelName(m), MODEL_INFO[m].years || "", "", nMod[m]]);
-        return `${fams.length > 1 ? `<div class="fsub">${esc(fam === "bmw" ? "BMW" : t("make_vag"))}</div>` : ""}${items.length ? toggles("hideModels", items) : `<div class="fsub">–</div>`}`;
-      };
-      el.innerHTML = `<div class="grab"></div><h2>${esc(t("filters"))}</h2>
-        <div class="myview-bar"><div class="mvt"><b>★ ${esc(t("myview"))}</b><small>${esc(mv ? (mvSame ? t("myview_active") : t("myview_differs")) : t("myview_hint"))}</small></div>
-          ${mv && !mvSame ? `<button class="btn btn-sm" id="fload">${esc(t("myview_load"))}</button>` : ""}
-          <button class="btn btn-sm${mv && mvSame ? "" : " btn-primary"}" id="fsave" ${mv && mvSame ? "disabled" : ""}>${esc(mv ? t("myview_update") : t("myview_save"))}</button></div>
-        <div class="fsec"><div class="fl">${esc(t("f_make"))}</div>${seg("make", [["bmw", "BMW"], ["vag", t("make_vag")], ["all", t("all")]])}</div>
-        <div class="fsec" id="fs-engines"><div class="fl">${esc(t("f_engine"))} <small>${esc(t("tap_hide"))}</small>${allNone("hideEngines", f.make)}</div>
-          <div class="fsub">${esc(t("f_counts_hint", { r: t((RADIUS_MODES.find(m => m[0] === st.radius) || RADIUS_MODES[0])[1]) }))}</div>
-          ${toggles("hideEngines", groups.map(g => [g, groupName(g), GROUP_SUB[g] || "", GROUP_COLOR[g], nEng[g]]))}</div>
-        <div class="fsec" id="fs-models"><div class="fl">${esc(t("f_model"))} <small>${esc(t("tap_hide"))}</small>${allNone("hideModels", f.make)}</div>
-          ${fams.map(modelBlock).join("")}</div>
-        <div class="fsec"><div class="fl">${esc(t("f_body"))}</div>${multi("bodies", [["limo", t("body_limo")], ["touring", t("body_touring")], ["coupe", t("body_coupe")], ["cabrio", t("body_cabrio")]])}</div>
-        <div class="fsec"><div class="fl">${esc(t("f_price"))}</div>
-          <div class="two"><div><small>${esc(t("from"))} <b class="num" id="v-priceMin">${esc(txt.priceMin())}</b></small>${range("priceMin", 0, 4000, 250, f.priceMin)}</div>
-          <div><small>${esc(t("to"))} <b class="num" id="v-priceMax">${esc(txt.priceMax())}</b></small>${range("priceMax", 1000, PRICE_TOP, 250, f.priceMax)}</div></div></div>
-        <div class="fsec"><div class="fl">${esc(t("f_km"))} <b class="num" id="v-kmMax">${esc(txt.kmMax())}</b></div>${range("kmMax", 100000, KM_TOP, 10000, f.kmMax)}</div>
-        <div class="fsec"><div class="fl">${esc(t("f_year"))} <b class="num" id="v-yearMin">${esc(txt.yearMin())}</b></div>${range("yearMin", YEAR_LOW, 2012, 1, f.yearMin)}</div>
-        <div class="fsec"><div class="fl">${esc(t("f_score"))} <small>${esc(t("f_score_hint"))}</small></div>${seg("minScore", [[0, t("score_any")], [60, "≥ 60"], [70, "≥ 70"], [80, "≥ 80"]])}</div>
-        <div class="fsec"><div class="fl">${esc(t("tuv"))}</div>${seg("tuv", [["any", t("tuv_any")], ["valid", t("tuv_valid")], ["12", t("tuv_12")]])}</div>
-        <div class="fsec"><div class="fl">${esc(t("f_seller"))}</div>${seg("seller", [["all", t("all")], ["privat", t("seller_privat")], ["haendler", t("seller_haendler")]])}</div>
-        <div class="fsec"><div class="fl">${esc(t("source"))}</div>${seg("source", [["all", t("all")], ["kleinanzeigen", "Kleinanz."], ["mobile.de", "mobile"], ["autoscout24", "Scout24"]])}</div>
-        <div class="toggle-row"><span>${esc(t("fc_manual"))}</span><button class="switch${f.manualOnly ? " on" : ""}" data-sw="manualOnly"></button></div>
-        <div class="toggle-row"><span>${esc(t("show_severe"))}</span><button class="switch${f.severe ? " on" : ""}" data-sw="severe"></button></div>
-        ${canWrite() ? `<div class="toggle-row"><span>${esc(t("show_no"))}</span><button class="switch${f.showNo ? " on" : ""}" data-sw="showNo"></button></div>` : ""}
-        <div class="d-actions sticky"><button class="btn" id="fr">${esc(t("reset"))}</button><button class="btn btn-primary" id="fa">${esc(t("show_n", { n: count() }))}</button></div>`;
-      const upd = () => { el.querySelector("#fa").textContent = t("show_n", { n: count() }); };
-      el.querySelectorAll("[data-k]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => {
-        f[s.dataset.k] = s.dataset.k === "minScore" ? Number(b.dataset.v) : b.dataset.v;
-        redraw();
-      }));
-      const redraw = () => { const y = el.scrollTop; draw(el); el.scrollTop = y; };
-      el.querySelectorAll("[data-hide]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => {
-        const k = s.dataset.hide, v = b.dataset.v;
-        f[k] = f[k].includes(v) ? f[k].filter(x => x !== v) : f[k].concat([v]);
-        redraw();
-      }));
-      el.querySelectorAll("[data-all]").forEach(b => b.onclick = () => {
-        const k = b.dataset.all, items = famList(b.dataset.fam, famItems(k, "bmw"), famItems(k, "vag"));
-        f[k] = f[k].filter(x => !items.includes(x)); redraw();
-      });
-      el.querySelectorAll("[data-none]").forEach(b => b.onclick = () => {
-        const k = b.dataset.none, items = famList(b.dataset.fam, famItems(k, "bmw"), famItems(k, "vag"));
-        f[k] = f[k].filter(x => !items.includes(x)).concat(items); redraw();
-      });
-      const fl = el.querySelector("#fload");
-      if (fl) fl.onclick = () => { Object.assign(f, myView()); redraw(); };
-      const fsv = el.querySelector("#fsave");
-      if (fsv) fsv.onclick = () => {
-        savePrefs({ view: normFilters(f) }, true);
-        st.filters = normFilters(f); saveFilters(); st.swipeQueue = null; st.fyCount = 20; $sheet.innerHTML = "";
-        (after || render)(); window.scrollTo(0, 0);
-        toast(t("myview_saved"));
-      };
-      el.querySelectorAll("[data-multi]").forEach(s => s.querySelectorAll("button").forEach(b => b.onclick = () => {
-        const arr = f[s.dataset.multi], v = b.dataset.v;
-        f[s.dataset.multi] = arr.includes(v) ? arr.filter(x => x !== v) : arr.concat([v]);
-        redraw();
-      }));
-      el.querySelectorAll("[data-sw]").forEach(b => b.onclick = () => { f[b.dataset.sw] = !f[b.dataset.sw]; redraw(); });
-      ["priceMin", "priceMax", "kmMax", "yearMin"].forEach(k => {
-        const r = el.querySelector("#" + k);
-        r.onchange = redraw;   // beim Loslassen: Zahlen an den Schaltern + "Meine Ansicht" aktualisieren
-        r.oninput = () => {
-          f[k] = Number(r.value);
-          if (k === "priceMin" && f.priceMax < PRICE_TOP && f.priceMin >= f.priceMax) { f.priceMax = Math.min(PRICE_TOP, f.priceMin + 250); el.querySelector("#priceMax").value = f.priceMax; el.querySelector("#v-priceMax").textContent = txt.priceMax(); }
-          if (k === "priceMax" && f.priceMin >= f.priceMax) { f.priceMin = Math.max(0, f.priceMax - 250); el.querySelector("#priceMin").value = f.priceMin; el.querySelector("#v-priceMin").textContent = txt.priceMin(); }
-          el.querySelector("#v-" + k).textContent = txt[k](); upd();
-        };
-      });
-      el.querySelector("#fr").onclick = () => { Object.assign(f, normFilters(null)); redraw(); };
-      el.querySelector("#fa").onclick = () => {
-        st.filters = normFilters(f); saveFilters(); st.swipeQueue = null; st.fyCount = 20; $sheet.innerHTML = "";
-        if (f.hideEngines.includes(st.playlist)) st.playlist = "all";
-        (after || render)(); window.scrollTo(0, 0);
-      };
-    };
-    sheet("", (el) => draw(el));
-  }
-
   // ---------------- Detail ----------------
   const HL = [
     ["bad", /(rost(?!frei)\w*|durchgerostet|unfall(?!frei)\w*|defekt\w*|motorschaden|getriebeschaden|kopfdichtung|ölverlust|undicht\w*|kaputt|ausgefallen|abgemeldet|ohne t[üu]v|kein(en)? t[üu]v|bastler|export|leuchtet|fehlermeldung|beschädigt|delle\w*|kratzer)/gi],
@@ -740,12 +976,15 @@
     if (el) el.remove();
     st.detail = null;
     if (!fromPop && history.state && history.state.detail) history.back();
-    if (st.tab === "cars") renderCars(); else if (st.tab === "feed") renderFeed(); else if (st.tab === "foryou") { const y = window.scrollY; renderForYou(); window.scrollTo(0, y); }
-    else if (st.tab === "potential") { const y = window.scrollY; renderPotential(); window.scrollTo(0, y); }
-    else if (st.tab === "playlists") { const y = window.scrollY; renderPlaylists(); window.scrollTo(0, y); }
+    // Liste an derselben Stelle neu zeichnen (♥, Bewertung, "Nicht interessant" sollen sofort sichtbar sein)
+    if (st.tab !== "more") { const y = window.scrollY; render(); window.scrollTo(0, y); }
   }
   window.addEventListener("popstate", () => { if (st.detail) closeDetail(true); });
 
+  // Einfache Bewertung (3 Knöpfe) für alle; die feine 5er-Skala nur in der erweiterten Ansicht.
+  // 5/4 = 👍, 3/2 = 🤔, 1 = 👎 – gespeichert wird weiter die bekannte Stufe (4, 3 bzw. 1).
+  const SIMPLE_RATE = [[4, "👍", "rs_4"], [3, "🤔", "rs_3"], [1, "👎", "rs_1"]];
+  const simpleOf = (r) => r == null ? null : r >= 4 ? 4 : r >= 2 ? 3 : 1;
   function drawDetail(keepScroll) {
     const c = st.idx.car[st.detail.id];
     if (!c) return;
@@ -753,7 +992,8 @@
     const scroll = el && keepScroll ? el.scrollTop : 0;
     if (!el) { el = document.createElement("div"); el.className = "detail"; document.body.appendChild(el); }
     const x = st.detail.extra || {};
-    const imgs = (c.images || []).map(safeUrl).filter(Boolean);
+    const adv = isAdv();
+    const imgs = (x.images || c.images || (c.img ? [c.img] : [])).map(safeUrl).filter(Boolean);
     const url = safeUrl(c.url);
     const ph = c.price_history || [];
     const d = priceDelta(c);
@@ -765,34 +1005,58 @@
     const myLabels = st.idx.carLabels[c.id] || [];
     const nameOf = (uid) => (S.members.find(m => m.user_id === uid) || {}).name || "?";
     const legacy = c.legacy || x.legacy;
+    const fav = isFav(c.id), hid = isHidden(c.id);
+    const favBy = othersFav(c.id).map(m => m.name);
+    const recWhy = (x.rec_reasons || c.rec_reasons || (!c.listed ? (x.exclude_reasons || c.exclude_reasons) : null) || []);
+    const lsrc = x.label_src || {};
+    const tr = st.detail.tr;
+    const rateBtns = adv ? [5, 4, 3, 2, 1].map(r => `<button class="rate-btn${myR === r ? " on" : ""}" data-rate="${r}" style="${myR === r ? "color:" + RATING_COLOR[r] : ""}"><i style="background:${RATING_COLOR[r]}"></i>${esc(t("r" + r))}</button>`).join("")
+      : SIMPLE_RATE.map(([v, ic, k]) => { const on = simpleOf(myR) === v; return `<button class="rate-big${on ? " on" : ""}" data-rate="${v}" data-on="${on ? 1 : 0}" style="${on ? "border-color:" + RATING_COLOR[v] : ""}"><span>${ic}</span>${esc(t(k))}</button>`; }).join("");
     el.innerHTML = `
-      <div class="d-bar"><button class="icon-btn" id="dback" aria-label="zurück">${ICON.back}</button>
+      <div class="d-bar"><button class="icon-btn" id="dback" aria-label="${esc(t("back"))}">${ICON.back}</button>
         <div class="t">${esc(carTitle(c))}</div>
+        <button class="icon-btn d-heart${fav ? " on" : ""}" id="dfav" aria-label="${esc(t("fav_btn"))}" aria-pressed="${fav}">${fav ? "♥" : "♡"}</button>
         ${url ? `<a class="d-open" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t("open_listing"))} ${ICON.ext}</a>` : ""}</div>
       <div class="g-count"><div class="gallery" id="gal">${imgs.length ? imgs.map((u, i) => `<img src="${esc(u)}" referrerpolicy="no-referrer" ${i > 1 ? 'loading="lazy"' : ""} alt="">`).join("") : `<div class="noimg">—</div>`}</div>
         ${imgs.length > 1 ? `<span id="gc">1 / ${imgs.length}</span>` : ""}</div>
       <div class="d-main">
-        <div class="tags" style="margin-bottom:8px">${engineChip(c)}</div>
+        <div class="tags" style="margin-bottom:8px">${engineChip(c)}${c.star ? `<span class="tag star">⭐ ${esc(t("star_short"))}</span>` : ""}</div>
         <div class="d-title">${esc(c.title || carTitle(c))}</div>
         <div class="d-pricerow"><div class="d-price num">${esc(fmtPrice(c.price_eur))}${c.price_type === "VB" ? ' <small style="font-size:15px;color:var(--muted)">VB</small>' : ""}</div>
           ${d ? `<div class="d-pricehist ${d < 0 ? "down" : "up"}">${d < 0 ? "↓" : "↑"} ${esc(fmtNum(Math.abs(d)))} € · ${esc(ph.map(p => fmtNum(p[1])).join(" → "))}</div>` : ""}</div>
         ${isGone(c) ? `<div class="d-status">${esc(t("st_deleted"))}${c.deleted_at ? " · " + esc(fmtDate(c.deleted_at, true)) : ""}</div>` : c.status === "reserved" ? `<div class="d-status" style="color:var(--warn);background:rgba(251,191,36,.12)">${esc(t("st_reserved"))}</div>` : ""}
+        <div class="d-quick">
+          <button class="qbtn${fav ? " on" : ""}" id="qfav"><b>${fav ? "♥" : "♡"}</b>${esc(t(fav ? "fav_on" : "fav_off"))}</button>
+          <button class="qbtn" id="qwa"><b>💬</b>${esc(t("wa_share"))}</button>
+          <button class="qbtn${hid ? " on" : ""}" id="qhide"><b>🚫</b>${esc(t(hid ? "hidden_is" : "not_interested"))}</button></div>
+        ${favBy.length ? `<div class="fav-by">♥ ${esc(t("fav_by", { n: favBy.join(", ") }))}</div>` : ""}
         ${sameCarHtml(c)}
         ${c.potential ? `<div class="pot-badge">💡 ${esc(t("pot_badge"))}</div>` : ""}
-        ${!c.potential && !c.eligible && (c.exclude_reasons || []).length ? `<div class="excluded">${esc(t("excluded"))}: ${esc(c.exclude_reasons.join(", "))}</div>` : ""}
+        ${!c.potential && !c.eligible && !c.manual && recWhy.length ? `<div class="excluded">${esc(t(c.listed ? "why_not_rec" : "excluded"))}: ${esc(recWhy.join(", "))}</div>` : ""}
         ${c.expected_price ? `<div class="market"><div><small>${esc(t("market_value"))}</small><b class="num">≈ ${esc(fmtPrice(c.expected_price))}</b></div>
-          <div>${dealHtml(c, true)}</div><div><small>${esc(t("offer_score"))}</small><b class="num">${esc(c.offer_score ?? "–")}</b></div></div>` : ""}
-        <div class="tags" style="margin-top:10px">${tagsHtml(c)}</div>
+          <div>${dealHtml(c, true)}</div>${adv ? `<div><small>${esc(t("offer_score"))}</small><b class="num">${esc(c.offer_score ?? "–")}</b></div>` : ""}</div>` : ""}
+        <div class="tags d-tags" style="margin-top:10px">${tagsHtml(c, 0, lsrc).replace(/<span class="tag star">[^<]*<\/span>/, "")}</div>
+        ${(c.auto_labels || []).length ? `<div class="tap-hint">${esc(t("lbl_tap_hint"))}</div>` : ""}
         ${canWrite() ? `<button class="linkbtn dupbtn" id="dupbtn">⧉ ${esc(t("dup_report"))}</button>` : ""}
-        ${canWrite() && myImpression(c.id) != null ? `<div class="imp-line">${esc(t("your_impression"))}: <b>${esc(t({ "-1": "imp_no", "1": "imp_yes", "2": "imp_top" }[myImpression(c.id)]))}</b>
-          <button class="linkbtn" id="impclear" style="margin:0 0 0 8px;font-size:13px">${esc(t("reset"))}</button></div>` : ""}
 
-        <section class="box"><h3>${esc(canWrite() ? t("my_rating") : t("ratings"))}</h3>
-          ${canWrite() ? `<div class="rate-row">${[5, 4, 3, 2, 1].map(r => `<button class="rate-btn${myR === r ? " on" : ""}" data-rate="${r}" style="${myR === r ? "color:" + RATING_COLOR[r] : ""}"><i style="background:${RATING_COLOR[r]}"></i>${esc(t("r" + r))}</button>`).join("")}</div>` : ""}
-          ${(canWrite() ? others : raters()).map(m => { const r = ratingOf(c.id, m.user_id); return `<div class="other-rating"><b>${esc(m.name)}:</b> ${r ? `<span class="pill" style="background:${RATING_COLOR[r]}">${esc(t("r" + r))}</span>` : esc(t("not_rated"))}</div>`; }).join("")}
+        ${starBoxHtml(c)}
+
+        <section class="box"><h3>${esc(canWrite() ? t("my_opinion") : t("family_opinion"))}</h3>
+          ${canWrite() ? `<div class="${adv ? "rate-row" : "rate-row3"}">${rateBtns}</div>` : ""}
+          ${(canWrite() ? others : raters()).map(m => { const r = ratingOf(c.id, m.user_id); return `<div class="other-rating"><b>${esc(m.name)}:</b> ${r ? `<span class="pill" style="background:${RATING_COLOR[r]}">${esc(adv ? t("r" + r) : SIMPLE_RATE.find(s => s[0] === simpleOf(r))[1] + " " + t("rs_" + simpleOf(r)))}</span>` : esc(t("not_rated"))}</div>`; }).join("")}
         </section>
 
-        ${canWrite() || myLabels.length ? `<button class="btn btn-block pl-btn" id="plbtn">📂 ${esc(myLabels.length ? t("pl_in", { n: myLabels.length }) : t("pl_add"))}</button>` : ""}
+        ${adv && (canWrite() || myLabels.length) ? `<button class="btn btn-block pl-btn" id="plbtn">📂 ${esc(myLabels.length ? t("pl_in", { n: myLabels.length }) : t("pl_add"))}</button>` : ""}
+
+        <section class="box"><h3>${esc(t("description"))}
+            ${x.description ? `<button class="linkbtn trbtn" id="trbtn">🌐 ${esc(tr && tr.on ? t("tr_orig") : t("tr_btn"))}</button>` : ""}</h3>
+          ${x.description == null ? `<div class="desc" style="color:var(--muted)">…</div>` :
+            `${tr && tr.on ? `<div class="desc tr" dir="auto" id="desc">${tr.busy ? esc(t("translating")) : tr.text ? esc(tr.text) : esc(t("tr_failed"))}</div>
+              <div class="tr-note">${esc(t("tr_note"))}</div>`
+            : `<div class="desc${st.detail.descOpen ? "" : " clamp"}" id="desc">${highlight(x.description || "–")}</div>
+             <button class="linkbtn" id="dmore" hidden>${esc(st.detail.descOpen ? t("show_less") : t("show_more"))}</button>`}`}
+        </section>
+
         <section class="box"><h3>${esc(t("facts"))}</h3><div class="facts">
           <div><small>${esc(t("f_engine"))}</small><b>${esc(c.engine_code || "–")}</b>${conf ? `<small style="margin-top:2px">${esc(conf)}${c.engine_note ? " · " + esc(c.engine_note) : ""}</small>` : ""}</div>
           <div><small>${esc(t("f_power"))}</small><b class="num">${c.power_hp ? esc(c.power_hp + " PS") : "–"}</b></div>
@@ -800,30 +1064,24 @@
           <div><small>${esc(t("f_km"))}</small><b class="num">${esc(c.mileage_km != null ? fmtNum(c.mileage_km) + " km" : "–")}</b></div>
           <div><small>${esc(t("f_hu"))}</small><b class="num">${esc(c.hu === "neu" ? t("lbl_hu_new") : c.hu === "abgelaufen" ? t("lbl_hu_exp") : c.hu ? c.hu.split("-").reverse().join("/") : "–")}</b></div>
           <div><small>${esc(t("f_trans"))}</small><b>${esc(c.transmission === "manuell" ? t("manual") : c.transmission === "automatik" ? t("automatic") : "–")}</b></div>
-          <div><small>${esc(t("f_body"))}</small><b>${esc(c.body || "–")}</b></div>
-          <div><small>${esc(t("f_fuel"))}</small><b>${esc(c.fuel || "–")}</b></div>
+          <div><small>${esc(t("f_body"))}</small><b>${esc(t("body_" + bodyClass(c)))}</b></div>
+          <div><small>${esc(t("f_fuel"))}</small><b>${esc(fuelOf(c) === "other" ? (c.fuel || "–") : t("sf_fuel_" + fuelOf(c)))}</b></div>
           <div class="wide"><small>${esc(t("f_location"))}</small><b>${esc([c.zip, c.location_text].filter(Boolean).join(" ") || "–")}</b>
             <small style="margin-top:2px">${c.dist_km != null ? esc(t("km_away", { n: c.dist_km })) : esc(t("unknown"))}</small></div>
           <div><small>${esc(t("f_seller"))}</small><b>${esc(c.seller_type === "privat" ? t("private") : c.seller_type ? t("dealer") : "–")}</b></div>
           <div><small>${esc(t("f_source"))}</small><b>${esc(c.source || "–")}</b></div>
           <div><small>${esc(t("f_seen"))}</small><b class="num">${esc(fmtDate(c.first_seen, true))}</b></div>
           <div><small>${esc(t("f_checked"))}</small><b class="num">${esc(c.last_checked ? ago(c.last_checked) : "–")}</b></div>
-          <div><small>${esc(t("f_score"))}</small><b class="num">${esc(c.score ?? "–")}</b></div>
+          ${adv ? `<div><small>${esc(t("f_score"))}</small><b class="num">${esc(c.score ?? "–")}</b></div>` : ""}
         </div></section>
 
-        <section class="box"><h3>${esc(t("labels"))}</h3><div class="label-edit">
+        ${adv ? `<section class="box"><h3>${esc(t("labels"))}</h3><div class="label-edit">
           ${st.data.labels.map(l => { const on = myLabels.includes(l.id); return `<button class="label-toggle${on ? " on" : ""}" data-lab="${l.id}" style="${on ? `background:${esc(l.color)};border-color:${esc(l.color)}` : ""}" ${canWrite() ? "" : "disabled"}>${esc(labelName(l))}</button>`; }).join("")}
-          ${canWrite() ? `<button class="label-toggle" id="newlab">＋ ${esc(t("new_label"))}</button>` : ""}</div></section>
+          ${canWrite() ? `<button class="label-toggle" id="newlab">＋ ${esc(t("new_label"))}</button>` : ""}</div></section>` : ""}
 
         <section class="box"><h3>${esc(t("notes"))}</h3>
           ${comments.map(cm => `<div class="comment"><small>${esc(nameOf(cm.user_id))} · ${esc(fmtDate(cm.created_at, true))}${cm.user_id === me().user_id ? ` · <button class="linkbtn" style="margin:0;font-size:12px" data-delc="${cm.id}">${esc(t("delete"))}</button>` : ""}</small>${esc(cm.body)}</div>`).join("") || ""}
           ${canWrite() ? `<form class="comment-form" id="cform"><input class="input" id="ctext" placeholder="${esc(t("add_note"))}" maxlength="2000"><button class="btn btn-primary" type="submit">${esc(t("send"))}</button></form>` : ""}</section>
-
-        <section class="box"><h3>${esc(t("description"))}</h3>
-          ${x.description == null ? `<div class="desc" style="color:var(--muted)">…</div>` :
-            `<div class="desc${st.detail.descOpen ? "" : " clamp"}" id="desc">${highlight(x.description || "–")}</div>
-             <button class="linkbtn" id="dmore" hidden>${esc(st.detail.descOpen ? t("show_less") : t("show_more"))}</button>`}
-        </section>
 
         ${legacy ? `<section class="box"><h3>${esc(t("legacy"))}</h3><div class="desc">${esc([legacy.known_issues, legacy.notes, legacy.open_questions, legacy.research_assessment].filter(Boolean).join("\n\n"))}</div></section>` : ""}
 
@@ -831,7 +1089,7 @@
 
         ${c.potential ? "" : `<button class="btn btn-block hidesim" id="hidesim">🚫 ${esc(t("hide_similar"))}</button>`}
         <div class="d-actions">
-          ${canWrite() ? `<button class="btn" id="arch">${esc(c.archived ? t("unarchive_car") : t("archive_car"))}</button>` : ""}
+          ${canWrite() && adv ? `<button class="btn" id="arch">${esc(c.archived ? t("unarchive_car") : t("archive_car"))}</button>` : ""}
           ${navigator.share && url ? `<button class="btn" id="share">${esc(t("share"))}</button>` : ""}
         </div>
       </div>`;
@@ -839,12 +1097,32 @@
     el.querySelector("#dback").onclick = () => closeDetail();
     const gal = el.querySelector("#gal"), gc = el.querySelector("#gc");
     if (gal && gc) gal.onscroll = () => { gc.textContent = `${Math.round(Math.abs(gal.scrollLeft) / gal.clientWidth) + 1} / ${imgs.length}`; };
-    el.querySelectorAll("[data-rate]").forEach(b => b.onclick = () => rate(c.id, Number(b.dataset.rate) === myR ? null : Number(b.dataset.rate)).then(() => drawDetail(true)));
+    const favToggle = () => { toggleFav(c.id); drawDetail(true); };
+    el.querySelector("#dfav").onclick = favToggle;
+    el.querySelector("#qfav").onclick = favToggle;
+    el.querySelector("#qwa").onclick = () => waShare(c);
+    el.querySelector("#qhide").onclick = () => { const was = isHidden(c.id); toggleHidden(c.id); if (!was) closeDetail(); else drawDetail(true); };
+    el.querySelectorAll("[data-rate]").forEach(b => b.onclick = () => {
+      const v = Number(b.dataset.rate), off = adv ? v === myR : b.dataset.on === "1";
+      rate(c.id, off ? null : v).then(() => drawDetail(true));
+    });
+    el.querySelectorAll("[data-lsrc]").forEach(b => b.onclick = () => showLabelSrc(c, b.dataset.lsrc));
     el.querySelectorAll("[data-lab]").forEach(b => b.onclick = () => toggleLabel(c.id, Number(b.dataset.lab)));
     const nl = el.querySelector("#newlab"); if (nl) nl.onclick = () => labelEditor(null, (l) => toggleLabel(c.id, l.id, true));
     const plb = el.querySelector("#plbtn"); if (plb) plb.onclick = () => playlistPicker(c);
     const cf = el.querySelector("#cform"); if (cf) cf.onsubmit = (e) => { e.preventDefault(); const v = el.querySelector("#ctext").value.trim(); if (v) addComment(c.id, v); };
     el.querySelectorAll("[data-delc]").forEach(b => b.onclick = () => delComment(Number(b.dataset.delc)));
+    // Übersetzen (kostenlos, ohne KI-Konto): Beschreibung in die eigene Sprache, Original per Knopf zurück
+    const trb = el.querySelector("#trbtn");
+    if (trb) trb.onclick = async () => {
+      const id = c.id;
+      if (tr && tr.on) { st.detail.tr.on = false; drawDetail(true); return; }
+      if (tr && tr.text) { st.detail.tr.on = true; drawDetail(true); return; }
+      st.detail.tr = { on: true, busy: true, text: "" }; drawDetail(true);
+      let text = "";
+      try { text = await translateDesc(x.description); } catch (e) { text = ""; }
+      if (st.detail && st.detail.id === id) { st.detail.tr = { on: true, busy: false, text }; drawDetail(true); }
+    };
     // Beschreibung nur kürzen (mit Verlauf + "Mehr anzeigen"), wenn sie wirklich länger als die Box ist
     const dm = el.querySelector("#dmore"), desc = el.querySelector("#desc");
     if (dm && desc) {
@@ -855,50 +1133,41 @@
     }
     const db = el.querySelector("#dupbtn"); if (db) db.onclick = () => dupPicker(c);
     el.querySelectorAll("[data-unmerge]").forEach(b => b.onclick = () => unmerge(b.dataset.unmerge));
-    const ic = el.querySelector("#impclear"); if (ic) ic.onclick = () => impress(c.id, null).then(() => drawDetail(true));
     const ar = el.querySelector("#arch"); if (ar) ar.onclick = () => archive(c.id, !c.archived);
     const hs = el.querySelector("#hidesim"); if (hs) hs.onclick = () => hideSimilar(c);
     const sh = el.querySelector("#share"); if (sh) sh.onclick = () => navigator.share({ title: carTitle(c), url }).catch(() => { });
   }
 
   // ---------------- "Solche Autos ausblenden" (aus der Detailansicht) ----------------
-  // Ein Tipp blendet alle Autos mit diesem Motor bzw. dieser Baureihe aus – mit "Rückgängig".
-  // Steht man gerade in "Meine Ansicht", wird die gespeicherte Ansicht gleich mit angepasst.
+  // Ein Tipp ändert den Suchfilter (Motor, Modell oder Marke abwählen) – mit "Rückgängig".
   function hideSimilar(c) {
     const opts = [];
-    const visible = (pred) => st.data.cars.filter(x => inBase(x, "all") && pred(x)).length;
-    if (c.engine_group) opts.push(["hideEngines", c.engine_group, t("hide_engine", { x: groupName(c.engine_group) }), visible(x => x.engine_group === c.engine_group), groupName(c.engine_group)]);
-    const bg = baseGroup(c.engine_group);
-    if (bg !== c.engine_group) opts.push(["hideEngines", bg, t("hide_engine", { x: t("all_of", { x: bg }) }), visible(x => baseGroup(x.engine_group) === bg), t("all_of", { x: bg })]);
-    const m = modelOf(c);
-    if (!/_other$/.test(m)) opts.push(["hideModels", m, t("hide_model", { x: modelName(m) }), visible(x => modelOf(x) === m), modelName(m)]);
-    if (st.filters.make === "all") {
-      const fam = famOf(c);
-      opts.push(["make", fam === "bmw" ? "vag" : "bmw", t(fam === "bmw" ? "hide_make_bmw" : "hide_make_vag"), visible(x => famOf(x) === fam), fam === "bmw" ? "BMW" : t("make_vag")]);
-    }
-    sheet(`<h2>${esc(t("hide_title"))}</h2><p class="sheet-hint">${esc(t("hide_hint"))}</p>
-      <div class="hide-opts">${opts.map(([, , label, n], i) => `<button class="btn btn-block hide-opt" data-i="${i}"><span>${esc(label)}</span><small>${esc(t("cars_count", { n }))}</small></button>`).join("")}</div>
+    const f0 = st.sf;
+    const visible = (pred) => st.data.cars.filter(x => matchSF(x, f0) && pred(x)).length;
+    const k = engKey(c), mk = makeOf(c), m = modelOf(c);
+    // "abwählen" in einer positiven Liste: leer = alle → alle der Marke(n) außer diesem
+    const without = (key, v, pool) => { const cur = f0[key].length ? f0[key] : pool; return cur.filter(x => x !== v); };
+    if (k !== "UNK") opts.push([t("hide_engine", { x: engName(k) }), visible(x => engKey(x) === k), engName(k),
+      (f) => { f.engines = without("engines", k, (f.makes.length ? f.makes : MAKES).flatMap(x => engOfMake(x, f.recOnly ? true : null)).concat(f.recOnly ? [] : ["UNK"])); }]);
+    if (!/_other$/.test(m)) opts.push([t("hide_model", { x: modelName(m) }), visible(x => modelOf(x) === m), modelName(m),
+      (f) => { f.models = without("models", m, Object.keys(MODEL_INFO).filter(x => !f.makes.length || f.makes.includes(MODEL_INFO[x].fam))); }]);
+    if (mk !== "other" && (f0.makes.length !== 1)) opts.push([t("hide_make", { x: makeName(mk) }), visible(x => makeOf(x) === mk), makeName(mk),
+      (f) => { f.makes = without("makes", mk, MAKES); f.engines = f.engines.filter(e => (ENGINES[e] || {}).mk !== mk); f.models = f.models.filter(x => (MODEL_INFO[x] || {}).fam !== mk); }]);
+    sheet(`<h2>${esc(t("hide_title"))}</h2><p class="sheet-hint">${esc(t("hide_hint2"))}</p>
+      <div class="hide-opts">${opts.map(([label, n], i) => `<button class="btn btn-block hide-opt" data-i="${i}"><span>${esc(label)}</span><small>${esc(t("cars_count", { n }))}</small></button>`).join("")}</div>
       <div class="d-actions"><button class="btn" id="hc">${esc(t("cancel"))}</button></div>`, (el, close) => {
       el.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
-        const [k, v, , , label] = opts[Number(b.dataset.i)];
-        const before = normFilters(st.filters), wasView = inMyView(), viewBefore = st.prefs.view || null;
-        if (k === "make") st.filters.make = v;
-        else if (!st.filters[k].includes(v)) st.filters[k] = k === "hideEngines" ? expandGroups(st.filters[k].concat([v])) : st.filters[k].concat([v]);
-        if (k === "hideEngines" && (st.playlist === v || expandGroups([v]).includes(st.playlist))) { st.playlist = "all"; localStorage.setItem("g2-playlist", "all"); }
-        saveFilters();
-        if (wasView) savePrefs({ view: normFilters(st.filters) }, true);
-        close(); closeDetail(); st.swipeQueue = null; render();
-        toast(t("hidden_done", { x: label }), {
-          label: t("undo"), fn: () => {
-            st.filters = before; saveFilters();
-            if (wasView) savePrefs({ view: viewBefore }, true);
-            st.swipeQueue = null; render();
-          },
-        });
+        const [, , label, apply] = opts[Number(b.dataset.i)];
+        const before = normSF(JSON.parse(JSON.stringify(st.sf)));
+        const f = normSF(JSON.parse(JSON.stringify(st.sf))); apply(f);
+        st.sf = f; saveSF();
+        close(); closeDetail();
+        toast(t("hidden_done", { x: label }), { label: t("undo"), fn: () => { st.sf = before; saveSF(); render(); } });
       });
       el.querySelector("#hc").onclick = close;
     });
   }
+
 
   // ---------------- Duplikate: anzeigen, melden, trennen ----------------
   // Unterschiede zwischen zwei Inseraten desselben Autos (leer = gleiche Angaben)
@@ -1127,12 +1396,6 @@
     });
   }
 
-  // ---------------- Geschmacks-Modell ("Für dich") ----------------
-  // Lernt aus Eindrücken (Swipen) und Bewertungen, welche Merkmale dir gefallen.
-  // Merkmale: Motor, Baureihe, Karosserie, Preisband, km-Band, Umkreis, Marke, Zustand-Labels.
-  const IMP_WEIGHT = { "-1": -1, "1": 1, "2": 2 };
-  const PRIOR = { M54B30: 0.35, M57D30O1: 0.29, M57D30O0: 0.25, M57D30O2: 0.23, M57D30U2: 0.23, M57D25O1: 0.17, M57D25O0: 0.15, M43: 0.18, M54B25: 0.14, M54B22: 0.05, M47: -0.02, VW16: -0.08, VW18T: -0.04 };
-  const RATE_WEIGHT = { 5: 2.5, 4: 1.5, 3: 0.3, 2: -1, 1: -2 };
   function bodyClass(c) {
     const b = `${c.body || ""} ${c.title || ""}`.toLowerCase();
     if (/compact|kompakt|\b31[68]ti\b|\b325ti\b/.test(b)) return "compact";
@@ -1141,110 +1404,6 @@
     if (/coup/.test(b)) return "coupe";
     if (/\b[35]\d{2}\s?c[id]\b/.test(`${b} ${String(c.variant || "").toLowerCase()}`)) return "coupe";   // 330ci, 320cd
     return "limo";
-  }
-  function features(c) {
-    const f = [];
-    if (c.engine_group) { f.push("g:" + c.engine_group); if (baseGroup(c.engine_group) !== c.engine_group) f.push("g:" + baseGroup(c.engine_group)); }
-    if (c.series) f.push("s:" + c.series);
-    f.push("b:" + bodyClass(c));
-    const p = c.price_eur;
-    if (p != null) f.push("p:" + (p <= 2000 ? "lo" : p <= 3000 ? "mid" : p <= 4000 ? "hi" : "xhi"));
-    const km = c.mileage_km;
-    if (km != null) f.push("k:" + (km < 180000 ? "lo" : km < 260000 ? "mid" : "hi"));
-    if (c.zone) f.push("z:" + c.zone);
-    if (c.make) f.push("m:" + c.make.toLowerCase());
-    (c.auto_labels || []).forEach(l => { if (l.tone === "bad" || l.tone === "good" || l.key === "abgemeldet") f.push("l:" + l.key + ":" + l.tone); });
-    return f;
-  }
-  function prefModel(uid) {
-    const signal = {};
-    const add = (id, v) => { signal[id] = (signal[id] || 0) + v; };
-    st.data.impressions.forEach(i => { if (i.user_id === uid) add(i.car_id, IMP_WEIGHT[i.value] || 0); });
-    st.data.ratings.forEach(r => add(r.car_id, (RATE_WEIGHT[r.rating] || 0) * (r.user_id === uid ? 1 : 0.3)));
-    const sum = {}, n = {};
-    for (const id in signal) {
-      const c = st.idx.car[id]; if (!c) continue;
-      features(c).forEach(k => { sum[k] = (sum[k] || 0) + signal[id]; n[k] = (n[k] || 0) + 1; });
-    }
-    const w = {};
-    for (const k in sum) w[k] = sum[k] / (n[k] + 3);   // geglättet: wenige Signale zählen wenig
-    return { w, count: Object.keys(signal).length };
-  }
-  function affinity(c, model) {
-    let a = 0; const parts = [];
-    features(c).forEach(k => { const v = model.w[k] || 0; a += v; if (v > 0.15) parts.push([k, v]); });
-    parts.sort((x, y) => y[1] - x[1]);
-    return { a, top: parts.slice(0, 2).map(p => p[0]) };
-  }
-  const offerOf = (c) => c.offer_score ?? c.score ?? 50;
-  function reasonText(c, top) {
-    const out = [];
-    top.forEach(k => {
-      const [kind, val] = k.split(":");
-      if (kind === "g") out.push(t("why_engine", { x: t("group_" + val) !== "group_" + val ? t("group_" + val) : val }));
-      else if (kind === "s") out.push(val);
-      else if (kind === "b") out.push(t("body_" + val));
-      else if (kind === "p") out.push(t("why_price_" + val));
-      else if (kind === "z") out.push(val === "A" ? t("why_near") : "");
-      else if (kind === "m") out.push(val.toUpperCase() === "BMW" ? "BMW" : val);
-    });
-    const r = out.filter(Boolean);
-    return r.slice(0, 3).join(" · ");
-  }
-  function rng(seed) { // Mulberry32: reproduzierbarer Zufall je "Mischung"
-    let a = seed >>> 0;
-    return () => { a = (a + 0x6D2B79F5) >>> 0; let x = Math.imul(a ^ (a >>> 15), 1 | a); x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x; return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
-  }
-  function forYouList() {
-    const uid = me().user_id;
-    const model = prefModel(uid);
-    const rand = rng(st.fySeed);
-    const learned = Math.min(1, model.count / 25);            // je mehr Signale, desto mehr zählt der Geschmack
-    const out = [];
-    st.data.cars.forEach(c => {
-      if (!inBase(c, "all") || c.severe) return;
-      const myR = myRating(c.id), imp = myImpression(c.id);
-      if (myR != null && myR <= 2) return;
-      const af = affinity(c, model);
-      // Vorwissen: deine Motor-Prioritäten zählen, solange noch wenig gelernt ist
-      const prior = PRIOR[c.engine_group] ?? -0.1;
-      let w = offerOf(c) / 100 + (1 - learned * 0.6) * prior + learned * 0.55 * Math.tanh(af.a) + (isNew(c) ? 0.12 : 0);
-      if (myR != null && myR >= 4) w -= 0.25;                   // kennst du schon
-      if (imp === -1) w -= 0.35;
-      if (imp === 2) w += 0.15;
-      const u = Math.max(1e-9, rand());
-      const key = w + 0.13 * -Math.log(-Math.log(u));          // Gumbel-Rauschen = gewichteter Zufall
-      out.push({ c, key, why: reasonText(c, af.top) });
-    });
-    return out.sort((a, b) => b.key - a.key);
-  }
-  function renderForYou() {
-    const view = document.getElementById("view");
-    const list = forYouList();
-    const shown = list.slice(0, st.fyCount);
-    const model = canWrite() ? prefModel(me().user_id) : { count: 0 };
-    view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div>
-        <div class="top-meta">${liveHtml()}</div>
-        <button class="icon-btn" id="shuffle" style="margin-inline-start:8px;width:38px;height:38px;font-size:18px" aria-label="${esc(t("reshuffle"))}" title="${esc(t("reshuffle"))}">↻</button></div>
-        <div class="fy-sub">${esc(canWrite() ? (model.count < 10 ? t("fy_learning", { n: model.count }) : t("fy_learned", { n: model.count })) : t("fy_readonly"))}</div>
-        ${canWrite() ? `<button class="btn btn-sm fy-swipe" id="fy-swipe">👆 ${esc(t("imp_go"))} <span class="cnt">${st.data.cars.filter(c => inBase(c, "unrated") && myRating(c.id) == null && myImpression(c.id) == null).length}</span></button>` : ""}
-        ${filterBarHtml((f) => st.data.cars.filter(c => inBase(c, "all", st.radius, f) && !c.severe).length,
-          (m) => st.data.cars.filter(c => inBase(c, "all", m) && !c.severe).length)}</header>
-      <main class="content">
-        ${showPushHint() ? `<div class="push-hint"><div class="ph-ic">🔔</div><div class="ph-tx"><b>${esc(t("push_hint_t"))}</b><span>${esc(t("push_hint_x"))}</span></div>
-          <button class="btn btn-sm btn-primary" id="ph-go">${esc(t("push_setup"))}</button><button class="ph-x" id="ph-x" aria-label="${esc(t("close"))}">×</button></div>` : ""}
-        ${shown.map(({ c, why }) => fyCardHtml(c, why)).join("") || `<div class="empty-state">—</div>`}
-        ${list.length > shown.length ? `<button class="btn btn-block" id="fymore">${esc(t("show_more"))}</button>` : ""}
-        ${farSectionHtml(farPicks(c => myRating(c.id) == null || myRating(c.id) >= 3).slice(0, 8))}
-      </main>`;
-    bindRadius(view, renderForYou);
-    bindFilterBar(view, renderForYou);
-    view.querySelector("#shuffle").onclick = () => { st.fySeed = (Math.random() * 1e9) | 0; st.fyCount = 20; renderForYou(); window.scrollTo(0, 0); };
-    const more = view.querySelector("#fymore"); if (more) more.onclick = () => { st.fyCount += 20; const y = window.scrollY; renderForYou(); window.scrollTo(0, y); };
-    view.querySelectorAll(".fy-card, .card").forEach(el => el.onclick = () => openDetail(el.dataset.id));
-    const fsw = view.querySelector("#fy-swipe"); if (fsw) fsw.onclick = () => switchTab("swipe");
-    const phg = view.querySelector("#ph-go"); if (phg) phg.onclick = () => openPush();
-    const phx = view.querySelector("#ph-x"); if (phx) phx.onclick = () => { savePrefs({ push_hint: 1 }, true); renderForYou(); };
   }
   // Einmaliger Hinweis oben in "Für dich": Benachrichtigungen einrichten (weg mit ×, oder sobald eingeschaltet)
   const showPushHint = () => st.pushChecked && !st.pushSub && !st.prefs.push_hint && (pushEnv().supported || pushEnv().iosNeedsInstall);
@@ -1261,150 +1420,13 @@
     return diff > 0 ? `<span class="deal good">${esc(t("deal_below", { n: fmtNum(diff) }))}</span>`
       : `<span class="deal bad">${esc(t("deal_above", { n: fmtNum(-diff) }))}</span>`;
   }
-  function fyCardHtml(c, why) {
-    const imgs = (c.images || []).map(safeUrl).filter(Boolean);
-    return `<article class="fy-card" data-id="${esc(c.id)}">
-      <div class="fy-photo">${imgs[0] ? `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(imgs[0])}" alt="">` : ""}
-        <div class="raters">${raterDots(c)}</div>
-        <div class="fy-grad"></div>
-        <div class="fy-info"><h3>${esc(carTitle(c))}</h3>
-          <div class="row"><b class="num">${esc(fmtPrice(c.price_eur))}</b>${engineChip(c)}<span class="num">${esc(fmtKm(c.mileage_km))}</span><span class="num">${esc(c.year || "")}</span><span class="num">${c.dist_km != null ? esc(c.dist_km + " km") : ""}</span></div></div></div>
-      <div class="fy-bottom">${why ? `<div class="fy-why">✦ ${esc(why)}</div>` : ""}
-        <div class="tags">${farTag(c)}${dealHtml(c)}${tagsHtml(c, 5)}</div></div></article>`;
-  }
-
-  // ---------------- Eindruck (Swipen) ----------------
-  // Kein Urteil, nur ein erster Eindruck – trainiert "Für dich". Bewerten bleibt in der Detailansicht.
-  const myImpression = (id) => { const r = (st.idx.imp[id] || {})[me().user_id]; return r ? r.value : null; };
-  function buildSwipeQueue() {
-    const model = prefModel(me().user_id);
-    const rand = rng((Math.random() * 1e9) | 0);
-    st.swipeQueue = st.data.cars.filter(c => inBase(c, "unrated") && myRating(c.id) == null && myImpression(c.id) == null)
-      .map(c => ({ id: c.id, k: offerOf(c) / 100 + (PRIOR[c.engine_group] ?? -0.1) + 0.4 * Math.tanh(affinity(c, model).a) + 0.25 * -Math.log(-Math.log(Math.max(1e-9, rand()))) }))
-      .sort((a, b) => b.k - a.k).map(x => x.id);
-  }
-  function pendingSwipe() { return st.swipeQueue.filter(id => myRating(id) == null && myImpression(id) == null && !st.skipped.has(id)); }
-  function renderSwipe() {
-    if (!st.swipeQueue) buildSwipeQueue();
-    const view = document.getElementById("view");
-    const ids = pendingSwipe().slice(0, 2);
-    const done = st.data.impressions.filter(i => i.user_id === me().user_id).length;
-    view.innerHTML = `<header class="top"><div class="top-row"><button class="backlink" id="swback">‹ ${esc(t("tab_foryou"))}</button>
-        <div class="top-meta">${esc(t("imp_count", { n: done }))}</div></div>
-        <div class="fy-sub">${esc(t("imp_hint"))}</div>
-        ${filterBarHtml((f) => st.data.cars.filter(c => inBase(c, "unrated", st.radius, f) && myRating(c.id) == null && myImpression(c.id) == null).length,
-          (m) => st.data.cars.filter(c => inBase(c, "unrated", m) && myRating(c.id) == null && myImpression(c.id) == null).length)}</header>
-      <main class="content" style="padding-bottom:0">
-        ${ids.length ? `<div class="swipe-wrap">${ids.slice().reverse().map((id, i) => swipeCardHtml(st.idx.car[id], i === 0 && ids.length > 1)).join("")}</div>
-        <div class="swipe-buttons">
-          <button class="sbtn" data-v="-1" style="color:var(--r1)" aria-label="${esc(t("imp_no"))}">👎</button>
-          <button class="sbtn small" data-v="skip" style="color:var(--muted)" aria-label="${esc(t("imp_skip"))}">⏭</button>
-          <button class="sbtn" data-v="1" style="color:var(--r4)" aria-label="${esc(t("imp_yes"))}">👍</button>
-          <button class="sbtn small" data-v="2" style="color:var(--r5)" aria-label="${esc(t("imp_top"))}">🔥</button>
-          <button class="sbtn small" id="undo" style="color:var(--muted)" ${st.undo.length ? "" : "disabled"} aria-label="${esc(t("undo"))}">↶</button>
-        </div><div class="swipe-hint">${esc(t("swipe_hint"))}</div>` : `<div class="empty-state">${esc(t("swipe_empty"))}</div>`}
-      </main>`;
-    bindRadius(view, renderSwipe);
-    bindFilterBar(view, renderSwipe);
-    view.querySelector("#swback").onclick = () => switchTab("foryou");
-    if (!ids.length) return;
-    const top = view.querySelector(".swipe-card:last-child");
-    attachSwipe(top, ids[0]);
-    view.querySelectorAll("[data-v]").forEach(b => b.onclick = () => commitSwipe(ids[0], b.dataset.v === "skip" ? "skip" : Number(b.dataset.v), top));
-    view.querySelector("#undo").onclick = async () => {
-      const u = st.undo.pop(); if (!u) return;
-      if (u.skip) st.skipped.delete(u.id); else await impress(u.id, u.prev);
-      st.swipeQueue = st.swipeQueue.filter(x => x !== u.id); st.swipeQueue.unshift(u.id);
-      renderSwipe();
-    };
-  }
-  function swipeCardHtml(c, behind) {
-    const imgs = (c.images || []).map(safeUrl).filter(Boolean).slice(0, 8);
-    const d = priceDelta(c);
-    return `<div class="swipe-card${behind ? " behind" : ""}" data-id="${esc(c.id)}" data-img="0">
-      <div class="swipe-photo">${imgs.length ? `<img src="${esc(imgs[0])}" referrerpolicy="no-referrer" alt="">` : ""}
-        ${imgs.length > 1 ? `<div class="bars">${imgs.map((_, i) => `<i class="${i === 0 ? "on" : ""}"></i>`).join("")}</div>` : ""}
-        <div class="grad"></div>
-        <div class="info"><h2>${esc(carTitle(c))}</h2>
-          <div class="row"><b class="num" style="font-size:19px">${esc(fmtPrice(c.price_eur))}</b>${d < 0 ? `<span class="down num">↓ ${esc(fmtNum(-d))} €</span>` : ""}
-            ${engineChip(c)}<span class="num">${esc(fmtKm(c.mileage_km))}</span><span class="num">${esc(c.year || "")}</span><span class="num">${c.dist_km != null ? esc(c.dist_km + " km") : ""}</span></div></div>
-        <div class="stamp-big yes">${esc(t("imp_yes"))}</div><div class="stamp-big no">${esc(t("imp_no"))}</div><div class="stamp-big top">${esc(t("imp_top"))}</div>
-      </div>
-      <div class="swipe-bottom"><div class="tags">${farTag(c)}${dealHtml(c)}${tagsHtml(c, 6)}</div>
-        <div class="snip">${esc((c.title || "").slice(0, 140))}</div></div></div>`;
-  }
-  function attachSwipe(card, id) {
-    const c = st.idx.car[id];
-    const imgs = (c.images || []).map(safeUrl).filter(Boolean).slice(0, 8);
-    let sx = 0, sy = 0, dx = 0, dy = 0, dragging = false, moved = false;
-    const yes = card.querySelector(".stamp-big.yes"), no = card.querySelector(".stamp-big.no"), topS = card.querySelector(".stamp-big.top");
-    const rtl = document.documentElement.dir === "rtl";
-    card.addEventListener("pointerdown", (e) => { dragging = true; moved = false; sx = e.clientX; sy = e.clientY; card.setPointerCapture(e.pointerId); card.style.transition = "none"; });
-    card.addEventListener("pointermove", (e) => {
-      if (!dragging) return;
-      dx = e.clientX - sx; dy = e.clientY - sy;
-      if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
-      card.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx / 18}deg)`;
-      const ddx = rtl ? -dx : dx;
-      yes.style.opacity = Math.max(0, Math.min(1, ddx / 110));
-      no.style.opacity = Math.max(0, Math.min(1, -ddx / 110));
-      topS.style.opacity = Math.max(0, Math.min(1, -dy / 120)) * (Math.abs(dx) < 80 ? 1 : 0);
-    });
-    const end = (e) => {
-      if (!dragging) return; dragging = false;
-      card.style.transition = "transform .25s ease";
-      const ddx = rtl ? -dx : dx;
-      if (!moved) {
-        const r = card.getBoundingClientRect();
-        if (e.clientY - r.top > r.height * 0.68) { openDetail(id); }
-        else if (imgs.length > 1) {
-          let i = Number(card.dataset.img);
-          i = (e.clientX - r.left > r.width / 2) ? Math.min(imgs.length - 1, i + 1) : Math.max(0, i - 1);
-          card.dataset.img = i;
-          card.querySelector(".swipe-photo img").src = imgs[i];
-          card.querySelectorAll(".bars i").forEach((b, j) => b.classList.toggle("on", j === i));
-        }
-        card.style.transform = ""; return;
-      }
-      if (ddx > 110) commitSwipe(id, 1, card);
-      else if (ddx < -110) commitSwipe(id, -1, card);
-      else if (dy < -120 && Math.abs(dx) < 80) commitSwipe(id, 2, card);
-      else { card.style.transform = ""; yes.style.opacity = no.style.opacity = topS.style.opacity = 0; }
-      dx = dy = 0;
-    };
-    card.addEventListener("pointerup", end);
-    card.addEventListener("pointercancel", end);
-  }
-  async function impress(carId, value) {
-    const uid = me().user_id;
-    const prev = myImpression(carId);
-    st.data.impressions = st.data.impressions.filter(i => !(i.car_id === carId && i.user_id === uid));
-    if (value != null) st.data.impressions.push({ car_id: carId, user_id: uid, value, at: new Date().toISOString() });
-    buildIndex();
-    try { await S.setImpression(carId, value); } catch (e) { fail(e); }
-    return prev;
-  }
-  async function commitSwipe(id, v, card) {
-    const rtl = document.documentElement.dir === "rtl";
-    if (card) {
-      card.style.transition = "transform .28s ease, opacity .28s";
-      const dir = v === "skip" ? 0 : v > 0 ? 1 : -1;
-      card.style.transform = v === 2 ? "translateY(-120%)" : dir ? `translateX(${(rtl ? -dir : dir) * 140}%) rotate(${dir * 18}deg)` : "scale(.85)";
-      card.style.opacity = "0";
-    }
-    if (v === "skip") { st.skipped.add(id); st.undo.push({ id, skip: true }); }
-    else { const prev = await impress(id, v); st.undo.push({ id, prev }); }
-    if (st.undo.length > 30) st.undo.shift();
-    setTimeout(renderSwipe, 240);
-  }
-
   // ---------------- Neuigkeiten ----------------
-  // Neuigkeiten passend zu den eigenen Filtern: Marke, ausgeblendete Motoren und Baureihen
-  // (Bewertungen und Notizen der anderen erscheinen immer)
+  // "Meine Suche": Ereignisse zu Autos, die zu meinem Suchfilter passen (auch gelöschte/verkaufte – die Meldung ist ja die Nachricht).
+  // "Alle": alles außer "Nicht interessant". Bewertungen und Notizen der anderen erscheinen immer.
   const feedOk = (c) => {
-    if (st.feedAll) return true;
-    const f = st.filters;
-    return (f.make === "all" || famOf(c) === f.make) && !f.hideEngines.includes(c.engine_group || "none") && !f.hideModels.includes(modelOf(c));
+    if (isHidden(c.id)) return false;
+    if (st.feedAll) return !!(c.listed || c.eligible || c.manual);
+    return matchSF(c, st.sf, { anyState: true });
   };
   function feedItems() {
     if (!st.data) return [];
@@ -1439,7 +1461,7 @@
       else { ic = "✎"; line = `${nameOf(i.c.user_id)} ${t("ev_comment")}: „${i.c.body.slice(0, 60)}“`; }
       html += `<div class="feed-item" data-id="${esc(c.id)}"><span class="ic" style="color:${color}">${esc(ic)}</span>
         ${img ? `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(img)}" alt="">` : `<div class="ph"></div>`}
-        <div class="tx"><b>${esc(carTitle(c))} · <span class="num">${esc(fmtPrice(c.price_eur))}</span></b><span>${esc(line)}</span></div></div>`;
+        <div class="tx"><b>${c.star ? "⭐ " : ""}${esc(carTitle(c))} · <span class="num">${esc(fmtPrice(c.price_eur))}</span></b><span>${esc(line)}</span></div></div>`;
     });
     view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
         <div class="seg feedseg"><button data-fa="0" class="${st.feedAll ? "" : "on"}">${esc(t("feed_mine"))}</button><button data-fa="1" class="${st.feedAll ? "on" : ""}">${esc(t("feed_all"))}</button></div></header>
@@ -1461,16 +1483,16 @@
     D.push({ key: "fav", kind: "auto", name: "★ " + t("favorites"), color: "var(--r5)", hint: t("pl_fav_hint"),
       cars: cars.filter(c => plActive(c) && Object.values(st.idx.ratings[c.id] || {}).some(r => r.rating >= 4)) });
     if (canWrite()) D.push({ key: "unrated", kind: "auto", name: t("unrated"), color: "var(--muted)", hint: t("pl_unrated_hint"),
-      cars: cars.filter(c => inBase(c, "unrated") && !c.severe && myRating(c.id) == null) });   // Arbeitsliste: mit deinen Filtern
+      cars: cars.filter(c => matchSF(c, st.sf) && !c.severe && myRating(c.id) == null) });   // Arbeitsliste: mit deinem Suchfilter
     D.push({ key: "problems", kind: "auto", name: t("problems"), color: "var(--bad)", hint: t("pl_problems_hint"),
       cars: cars.filter(c => plVisible(c) && c.severe && !c.archived && !isGone(c) && (c.eligible || c.manual)) });
     D.push({ key: "archive", kind: "auto", name: t("archive"), color: "var(--faint)", hint: t("pl_archive_hint"),
       cars: cars.filter(c => plVisible(c) && (c.archived || isGone(c))) });
     const eng = [];
-    GROUPS.forEach(g => { if (g === M57_VARIANTS[0]) eng.push("M57"); eng.push(g); });
+    Object.keys(ENGINES).filter(engRec).forEach(g => { if (g === M57_VARIANTS[0]) eng.push("M57"); eng.push(g); });
     eng.forEach(g => {
       const list = cars.filter(c => plActive(c) && !c.severe && (c.engine_group === g || (GROUP_ALIAS[g] || []).includes(c.engine_group)));
-      if (list.length) D.push({ key: g, kind: "engine", name: groupName(g), color: GROUP_COLOR[g], sub: GROUP_SUB[g] || "", cars: list });
+      if (list.length) D.push({ key: g, kind: "engine", name: g === "M57" ? groupName(g) : engName(g), color: engColor(g), sub: engSub(g), cars: list });
     });
     return D;
   }
@@ -1488,25 +1510,25 @@
   }
   function renderPlaylists() {
     const view = document.getElementById("view");
+    const segBar = savedSegHtml();
     const defs = playlistDefs();
     const def = st.pl && defs.find(d => d.key === st.pl);
     if (st.pl && !def) st.pl = null;
     const head = `<div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>`;
     if (def) {
-      const cars = sortCars(def.cars);
-      const sorts = [["offer", t("sort_offer")], ["score", t("sort_score")], ["new", t("sort_new")], ["price", t("sort_price")], ["dist", t("sort_dist")], ["km", t("sort_km")]];
+      const gone = (c) => c.archived || isGone(c) ? 1 : 0;
+      const cars = sortBy(def.cars, st.sort2).sort((a, b) => gone(a) - gone(b));
       view.innerHTML = `<header class="top">${head}
           <div class="pl-head"><button class="backlink" id="plback">‹ ${esc(t("tab_playlists"))}</button>
             <h2><i class="dot" style="background:${esc(def.color)}"></i>${esc(def.name)} <span class="cnt">${cars.length}</span>
               ${def.kind === "user" && canWrite() ? `<button class="linkbtn" id="pledit">✎ ${esc(t("rename"))}</button>` : ""}</h2>
-            <p>${esc(def.hint || (def.sub ? def.sub + " · " : "") + t("pl_nofilter"))}</p></div>
-          <div class="sortrow"><span>${esc(t("cars_count", { n: cars.length }))}</span>
-            <select id="plsort" aria-label="${esc(t("sort"))}">${sorts.map(([k, l]) => `<option value="${k}"${st.sort === k ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div></header>
-        <main class="content"><div id="list">${cars.length ? cars.map(c => cardHtml(c)).join("") : `<div class="empty-state">${esc(t(def.kind === "user" ? "pl_empty" : "no_cars"))}</div>`}</div></main>`;
+            <p>${esc(def.hint || (def.sub ? def.sub + " · " : "") + t("pl_nofilter"))}</p></div></header>
+        ${toolbarHtml(cars.length, st.sort2, false)}
+        <main class="content"><div id="list">${listHtml(cars, def.kind === "user" ? "pl_empty" : "no_cars")}</div></main>`;
       view.querySelector("#plback").onclick = () => { st.pl = null; renderPlaylists(); window.scrollTo(0, 0); };
-      view.querySelector("#plsort").onchange = (e) => { st.sort = e.target.value; localStorage.setItem("g2-sort2", st.sort); renderPlaylists(); };
+      view.querySelector("#tb-sort").onclick = () => openSort(st.sort2, (k) => { st.sort2 = k; localStorage.setItem("g2-sort3", k); renderPlaylists(); });
       const pe = view.querySelector("#pledit"); if (pe) pe.onclick = () => labelEditor(def.label);
-      view.querySelector("#list").onclick = (e) => { const a = e.target.closest(".card"); if (a) openDetail(a.dataset.id); };
+      bindList(view, renderPlaylists);
       return;
     }
     const thumbs = (cars) => cars.filter(c => !c.archived && !isGone(c)).map(firstImg).filter(Boolean).slice(0, 3);
@@ -1516,7 +1538,7 @@
     const row = (d) => `<button class="pl-row" data-pl="${esc(d.key)}"><i class="dot" style="background:${esc(d.color)}"></i>
         <span class="pl-rn">${esc(d.name)}${d.sub ? `<small><bdi dir="ltr">${esc(d.sub)}</bdi></small>` : ""}</span><span class="cnt">${d.cars.length}</span><b>›</b></button>`;
     const user = defs.filter(d => d.kind === "user"), auto = defs.filter(d => d.kind === "auto"), eng = defs.filter(d => d.kind === "engine");
-    view.innerHTML = `<header class="top">${head}<div class="pl-head"><h2>📂 ${esc(t("tab_playlists"))}</h2><p>${esc(t("pl_intro"))}</p></div></header>
+    view.innerHTML = `<header class="top">${head}<div class="pl-head"><h2>♥ ${esc(t("tab_saved"))}</h2><p>${esc(t("pl_intro"))}</p></div>${segBar}</header>
       <main class="content">
         <div class="section-title">${esc(t("pl_yours"))}</div>
         <div class="pl-grid">${user.map(tile).join("")}${canWrite() ? `<button class="pl-tile pl-new" id="plnew"><div class="pl-imgs"><div class="pl-noimg">＋</div></div><div class="pl-name">${esc(t("new_label"))}</div><div class="pl-n">${esc(t("pl_new_hint"))}</div></button>` : ""}</div>
@@ -1524,7 +1546,8 @@
         <div class="section-title">${esc(t("pl_auto"))}</div><div class="pl-rows">${auto.map(row).join("")}</div>
         <div class="section-title">${esc(t("pl_engines"))}</div><div class="pl-rows">${eng.map(row).join("")}</div>
       </main>`;
-    view.querySelectorAll("[data-pl]").forEach(b => b.onclick = () => { st.pl = b.dataset.pl; renderPlaylists(); window.scrollTo(0, 0); });
+    bindSavedSeg(view);
+    view.querySelectorAll("[data-pl]").forEach(b => b.onclick = () => { st.pl = b.dataset.pl; st.listN = 40; renderPlaylists(); window.scrollTo(0, 0); });
     const nb = view.querySelector("#plnew"); if (nb) nb.onclick = () => labelEditor(null, (l) => { st.pl = "label:" + l.id; renderPlaylists(); });
   }
   // Im Auto: "📂 Zur Playlist" – alle Playlists zum An-/Abhaken, neue direkt anlegen
@@ -1545,26 +1568,6 @@
       };
       draw();
     });
-  }
-
-  // ---------------- Reiter "Potenzial" ----------------
-  // Elmasrys Ideen außerhalb der Suchkriterien: eingereichte Links mit "Nur in Potenzial".
-  // Diese Autos erscheinen nur hier (nicht in Für dich, Top, Eindruck, Neu, Archiv, Push).
-  function renderPotential() {
-    const view = document.getElementById("view");
-    const nameOf = (uid) => (S.members.find(m => m.user_id === uid) || {}).name || "";
-    const all = st.data.cars.filter(c => c.potential).sort((a, b) => (b.first_seen || "").localeCompare(a.first_seen || ""));
-    const act = all.filter(c => !c.archived && !isGone(c)), old = all.filter(c => c.archived || isGone(c));
-    const card = (c) => {
-      const by = nameOf(c.submitted_by);
-      const meta = [by ? t("pot_by", { n: by }) : "", c.first_seen ? fmtDate(c.first_seen, true) : ""].filter(Boolean).join(" · ");
-      return cardHtml(c).replace('<div class="tags">', `<div class="pot-by">💡 ${esc(meta)}</div><div class="tags">`);
-    };
-    view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
-        <div class="pot-head"><h2>💡 ${esc(t("pot_title"))} <span class="cnt">${act.length}</span></h2><p>${esc(t("pot_hint"))}</p></div></header>
-      <main class="content"><div id="list">${act.length ? act.map(card).join("") : `<div class="empty-state">${esc(t(canWrite() ? "pot_empty" : "pot_empty_ro"))}</div>`}</div>
-        ${old.length ? `<details class="pot-old"><summary>${esc(t("pot_old", { n: old.length }))}</summary><div class="list">${old.map(card).join("")}</div></details>` : ""}</main>`;
-    view.querySelectorAll(".card").forEach(a => a.onclick = () => openDetail(a.dataset.id));
   }
 
   function markVisited() {
@@ -1764,26 +1767,23 @@
   async function renderMore() {
     const view = document.getElementById("view");
     const run = (st.data.runs || [])[0];
+    const adv = isAdv();
+    const chips = sfChips(st.sf);
     view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${esc(me().name)}${canWrite() ? "" : " · " + esc(t("read_only"))}</div></div></header>
       <main class="content">
-        <section class="box"><h3>${esc(t("profile_title"))}</h3>
+        <section class="box"><h3>🔍 ${esc(t("my_search"))}</h3>
+          <div class="plines"><div><b>${esc(t("qb_price_l"))}</b><span>${esc(st.sf.priceMax ? t("qb_price_long", { n: fmtNum(st.sf.priceMax) }) : t("wiz_price_all"))}</span></div>
+            <div><b>${esc(t("qb_dist_l"))}</b><span>${esc(distLimit(st.sf) ? t("wiz_dist", { n: distLimit(st.sf) }) : t("wiz_dist_all"))}</span></div>
+            ${chips.length ? `<div><b>${esc(t("filters"))}</b><span>${esc(chips.map(c => c[1]).join(" · "))}</span></div>` : ""}</div>
+          <div class="d-actions" style="margin-top:10px"><button class="btn" id="wiz-again">✨ ${esc(t("wiz_again"))}</button><button class="btn btn-primary" id="sf-open">${esc(t("filters"))}</button></div></section>
+        <section class="box"><h3>${esc(t("view_title"))}</h3>
+          <div class="toggle-row"><span>${esc(t("view_adv"))}<small>${esc(t("view_adv_x"))}</small></span><button class="switch${adv ? " on" : ""}" id="adv-sw"></button></div></section>
+        ${adv ? `<section class="box"><h3>${esc(t("profile_title"))}</h3>
           <div class="plines">${profileLines(currentProfile()).map(([k, v]) => `<div><b>${esc(k)}</b><span>${esc(v)}</span></div>`).join("")}</div>
-          <button class="btn ${canWrite() ? "btn-primary" : ""} btn-block" id="prof" style="margin-top:10px">${esc(canWrite() ? t("profile_edit") : t("profile_view"))}</button></section>
+          <button class="btn btn-block" id="prof" style="margin-top:10px">${esc(canWrite() ? t("profile_edit") : t("profile_view"))}</button></section>` : ""}
         <section class="box" id="push-box"><h3>🔔 ${esc(t("push_title"))}</h3><p class="box-hint">${esc(t("push_box_hint"))}</p>
           <div class="push-state${st.pushSub ? " on" : ""}">${esc(st.pushSub ? t("push_on_here") : t("push_off_here"))}</div>
           <button class="btn btn-block${st.pushSub ? "" : " btn-primary"}" id="push-open">${esc(st.pushSub ? t("push_settings") : t("push_setup"))}</button></section>
-        <section class="box"><h3>★ ${esc(t("myview"))}</h3>${(() => {
-          const mv = myView();
-          if (!mv) return `<p class="box-hint">${esc(t("myview_none"))}</p><button class="btn btn-block" id="mv-open">${esc(t("myview_setup"))}</button>`;
-          const saved = st.filters; st.filters = mv; const chips = activeChips(); st.filters = saved;
-          const make = mv.make === "bmw" ? "BMW" : mv.make === "vag" ? t("make_vag") : t("all");
-          return `<div class="plines"><div><b>${esc(t("f_make"))}</b><span>${esc(make)}</span></div>
-            ${chips.length ? `<div><b>${esc(t("filters"))}</b><span>${esc(chips.map(c => c[1]).join(" · "))}</span></div>` : ""}</div>
-            <div class="d-actions" style="margin-top:10px"><button class="btn" id="mv-del">${esc(t("delete"))}</button>
-              <button class="btn btn-primary" id="mv-load">${esc(inMyView() ? t("myview_edit") : t("myview_load"))}</button></div>`;
-        })()}</section>
-        <section class="box"><h3>${esc(t("help"))}</h3><p class="box-hint">${esc(t("tour_again_hint"))}</p>
-          <button class="btn btn-block" id="tour-again">▶ ${esc(t("tour_again"))}</button></section>
         <section class="box"><h3>${esc(t("live_title"))}</h3>${(() => {
           const s = liveStatus();
           if (!s) return `<div style="font-size:14px;color:var(--muted)">${esc(t("live_never"))}</div>`;
@@ -1798,7 +1798,7 @@
           <p style="color:var(--muted);font-size:13.5px;margin:0 0 10px">${esc(t("qa_hint"))}</p>
           <button class="btn btn-primary btn-block" id="qa-open">＋ ${esc(t("qa_title"))}</button>
           <div id="subs" style="margin-top:8px"></div></section>` : ""}
-        ${canWrite() ? `<section class="box"><h3>${esc(t("manage_labels"))}</h3>
+        ${canWrite() && adv ? `<section class="box"><h3>${esc(t("manage_labels"))}</h3>
           ${st.data.labels.map(l => `<div class="list-row"><span class="tag custom" style="background:${esc(l.color)}">${esc(labelName(l))}</span><div class="grow"></div><span class="num" style="color:var(--muted);font-size:13px">${st.data.carLabels.filter(x => x.label_id === l.id).length}</span><button class="btn btn-sm" data-el="${l.id}">${esc(t("rename"))}</button></div>`).join("")}
           <button class="btn btn-block" id="addlab" style="margin-top:8px">＋ ${esc(t("new_label"))}</button></section>` : ""}
         <section class="box"><h3>${esc(t("language"))}</h3><div class="lang-switch"><button data-lang="de" class="${st.lang === "de" ? "on" : ""}">Deutsch</button><button data-lang="ar" class="${st.lang === "ar" ? "on" : ""}">العربية</button></div></section>
@@ -1809,18 +1809,11 @@
         <button class="btn btn-block" id="logout" style="margin-top:16px;color:var(--bad)">${esc(t("logout"))}</button>
       </main>`;
     view.querySelectorAll("[data-lang]").forEach(b => b.onclick = async () => { st.lang = b.dataset.lang; await S.updateMe({ lang: st.lang }).catch(() => { }); render(); });
-    view.querySelector("#prof").onclick = openProfile;
-    view.querySelector("#tour-again").onclick = () => startTour();
+    const pr = view.querySelector("#prof"); if (pr) pr.onclick = openProfile;
+    view.querySelector("#wiz-again").onclick = () => wizard();
+    view.querySelector("#sf-open").onclick = () => { switchTab("search"); openFilters2(renderSearch); };
+    view.querySelector("#adv-sw").onclick = () => { savePrefs({ adv: !isAdv() }, true); toast(t(isAdv() ? "view_adv_on" : "view_adv_off")); render(); };
     view.querySelector("#push-open").onclick = () => openPush();
-    const goFilter = () => { switchTab("foryou"); openFilters(); };
-    const mvo = view.querySelector("#mv-open"); if (mvo) mvo.onclick = goFilter;
-    const mvl = view.querySelector("#mv-load");
-    if (mvl) mvl.onclick = () => {
-      if (inMyView()) return goFilter();
-      st.filters = myView(); saveFilters(); st.swipeQueue = null; switchTab("foryou"); toast(t("myview_loaded"));
-    };
-    const mvd = view.querySelector("#mv-del");
-    if (mvd) mvd.onclick = () => { if (confirm(t("myview_del_q"))) { savePrefs({ view: null }, true); renderMore(); } };
     view.querySelector("#logout").onclick = async () => { await S.signOut(); location.reload(); };
     const qo = view.querySelector("#qa-open");
     if (qo) { qo.onclick = () => quickAdd(); drawSubs(); }
@@ -1836,7 +1829,7 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
-  const APP_VERSION = "g2-v20";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
+  const APP_VERSION = "g2-v21";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
   const PUSH_DEFAULTS = { new: true, engines: ["M54B30"].concat(M57_VARIANTS), price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
   const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = expandGroups(p.engines); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -1902,8 +1895,8 @@
       el.innerHTML = `<div class="grab"></div><h2>🔔 ${esc(t("push_title"))}</h2>${dev}
         <div class="pbox">${sw("new", t("push_new"), t("push_new_sw"))}
           ${p.new ? `<div class="fl">${esc(t("push_engines"))} <small>${esc(p.engines.length ? t("tap_toggle") : t("push_all_engines"))}</small></div>
-          <div class="tchips" id="pu-eng">${GROUPS.map(g => { const on = p.engines.includes(g); return `<button class="tchip${on ? "" : " off"}" data-g="${g}">
-            <i class="mk" ${on ? `style="background:${GROUP_COLOR[g]}"` : ""}>${on ? "✓" : "✕"}</i><span class="tl">${esc(groupName(g))}${GROUP_SUB[g] ? `<small><bdi dir="ltr">${esc(GROUP_SUB[g])}</bdi></small>` : ""}</span></button>`; }).join("")}</div>
+          <div class="tchips" id="pu-eng">${Object.keys(ENGINES).filter(engRec).map(g => { const on = p.engines.includes(g); return `<button class="tchip${on ? "" : " off"}" data-g="${g}">
+            <i class="mk" ${on ? `style="background:${engColor(g)}"` : ""}>${on ? "✓" : "✕"}</i><span class="tl">${esc(engName(g))}${engSub(g) ? `<small><bdi dir="ltr">${esc(engSub(g))}</bdi></small>` : ""}</span></button>`; }).join("")}</div>
           ${row(t("push_price"), "price_max", 1000, 5000, 250)}${row(t("push_radius"), "radius", 25, 500, 25)}${row(t("push_km"), "km_max", 100000, 400000, 10000)}
           ${sw("good_deal", t("push_good"), t("push_good_hint"))}
           <div class="push-preview" id="pu-prev">${esc(t("push_preview", { n: preview() }))}</div>` : ""}</div>
@@ -1935,11 +1928,11 @@
       if (off) off.onclick = async () => { await disablePush(); toast(t("push_disabled")); redraw(); };
       const tb = el.querySelector("#pu-test");
       if (tb) tb.onclick = () => { savePrefs({ push: Object.assign({}, p, { test_at: new Date().toISOString() }) }, true); toast(t("push_test_sent")); };
-      el.querySelector("#pu-close").onclick = () => { $sheet.innerHTML = ""; if (st.tab === "more" || st.tab === "foryou") render(); };
+      el.querySelector("#pu-close").onclick = () => { $sheet.innerHTML = ""; if (st.tab === "more" || st.tab === "stars") render(); };
       el.querySelector("#pu-save").onclick = () => {
         savePrefs({ push: Object.assign({}, st.prefs.push || {}, p) }, true);
         $sheet.innerHTML = ""; toast(t("push_saved"));
-        if (st.tab === "more" || st.tab === "foryou") render();
+        if (st.tab === "more" || st.tab === "stars") render();
       };
     };
     sheet("", draw);
@@ -1949,8 +1942,9 @@
     const car = params.get("car"), tab = params.get("tab"), sort = params.get("sort");
     if (st.detail) closeDetail();
     $sheet.innerHTML = "";
-    if (tab && ["foryou", "cars", "feed", "potential", "playlists", "more"].includes(tab)) {
-      if (sort && ["offer", "score", "new", "price", "dist", "km"].includes(sort)) { st.sort = sort; st.playlist = "all"; }
+    if (tab && (TABS.includes(tab) || OLD_TAB[tab])) {
+      if (SORTS_OK(sort)) { st.sort2 = sort; localStorage.setItem("g2-sort3", sort); }
+      if (tab === "potential") st.savedSeg = "potential";
       switchTab(tab);
     }
     if (car) {
@@ -1960,7 +1954,8 @@
   }
 
   // ---------------- Persönliche Einstellungen (im Konto: members.prefs) ----------------
-  // filters = zuletzt benutzte Filter, view = "Meine Ansicht", tour = Version der gesehenen Tour
+  // search = Suchfilter (2.0), favs = ♥ gemerkt {id: Zeit}, hidden = "Nicht interessant" {id: Zeit}, adv = erweiterte Ansicht,
+  // tour = Version des gesehenen Willkommens-Assistenten. Alt: filters / view (werden beim ersten Start in search übernommen).
   let prefsTimer = null;
   function savePrefs(patch, now) {
     st.prefs = Object.assign({}, st.prefs, patch);
@@ -1975,136 +1970,7 @@
     let local = {};
     try { local = JSON.parse(localStorage.getItem("g2-prefs-" + m.user_id) || "{}") || {}; } catch (e) { }
     st.prefs = Object.assign({}, local, m.prefs || {});   // Konto gewinnt
-    if (!st.localFilters && (st.prefs.filters || st.prefs.view)) st.filters = normFilters(st.prefs.filters || st.prefs.view);
-  }
-
-  // ---------------- Einführung: Tour zum Durchklicken (einmal je Person) ----------------
-  // Zeigt die echten Bedienelemente mit einem Lichtkegel; wechselt dafür selbst Tabs, öffnet Filter und ein Auto.
-  // Gilt als gesehen, sobald sie startet (Stand im Konto) – wiederholen unter Mehr → Hilfe.
-  const TOUR_VERSION = 1;
-  function tourSteps() {
-    const w = canWrite();
-    const s = [
-      { k: "welcome", tab: "foryou" },
-      { k: "foryou", tab: "foryou", sel: '.tabbar [data-tab="foryou"]' },
-      { k: "make", tab: "foryou", sel: ".make-seg" },
-      { k: "filter", tab: "foryou", sel: "#filterbtn" },
-      { k: "engines", tab: "foryou", sheet: true, sel: "#fs-engines" },
-      { k: "models", tab: "foryou", sheet: true, sel: "#fs-models" },
-      { k: "myview", tab: "foryou", sheet: true, sel: ".myview-bar" },
-      { k: "radius", tab: "foryou", sel: ".radsel" },
-      { k: "card", tab: "foryou", sel: ".fy-card" },
-      { k: "rate", tab: "foryou", detail: true, sel: ".detail section.box" },
-      { k: "hide", tab: "foryou", detail: true, sel: "#hidesim" },
-      { k: "top", tab: "cars", sel: '.tabbar [data-tab="cars"]' },
-      { k: "playlists", tab: "playlists", sel: '.tabbar [data-tab="playlists"]' },
-    ];
-    if (w) s.push({ k: "swipe", tab: "foryou", sel: "#fy-swipe" });
-    s.push({ k: "feed", tab: "feed", sel: '.tabbar [data-tab="feed"]' });
-    if (w) s.push({ k: "fab", tab: "feed", sel: "#fab" });
-    s.push({ k: "more", tab: "more", sel: '.tabbar [data-tab="more"]' }, { k: "push", tab: "more", sel: "#push-box" }, { k: "done", tab: "foryou" });
-    return s;
-  }
-  function tourText(k, part) {
-    const base = `tour_${k}_${part}`;
-    const key = !canWrite() && (I18N[st.lang] || {})[base + "_ro"] ? base + "_ro" : base;
-    return t(key, { name: me().name });
-  }
-  function maybeTour() {
-    let local = 0;
-    try { local = Number(localStorage.getItem("g2-tour-" + me().user_id)) || 0; } catch (e) { }
-    if (Math.max(Number(st.prefs.tour) || 0, local) >= TOUR_VERSION) return;
-    setTimeout(() => { if (!st.detail && !$sheet.innerHTML && !document.getElementById("tour")) startTour(); }, 900);
-  }
-  function startTour() {
-    if (document.getElementById("tour") || !st.data) return;
-    savePrefs({ tour: TOUR_VERSION }, true);
-    try { localStorage.setItem("g2-tour-" + me().user_id, String(TOUR_VERSION)); } catch (e) { }
-    const steps = tourSteps();
-    const root = document.createElement("div");
-    root.id = "tour"; root.className = "tour";
-    root.innerHTML = `<div class="tour-hole"></div><div class="tour-card" role="dialog" aria-modal="true" aria-live="polite"></div>`;
-    document.body.appendChild(root);
-    const hole = root.querySelector(".tour-hole"), card = root.querySelector(".tour-card");
-    const wait = (ms) => new Promise(r => setTimeout(r, ms));
-    let i = 0, target = null, token = 0;
-    const place = () => {
-      const W = window.innerWidth, H = window.innerHeight, pad = 6, cw = Math.min(380, W - 24);
-      card.style.width = cw + "px";
-      const ch = card.offsetHeight;
-      if (!target) {
-        hole.className = "tour-hole none";
-        hole.style.cssText = `left:${W / 2}px;top:${H / 2}px;width:0;height:0`;
-        card.style.left = (W - cw) / 2 + "px"; card.style.top = Math.max(12, (H - ch) / 2) + "px";
-        return;
-      }
-      hole.className = "tour-hole";
-      const r = target.getBoundingClientRect();
-      const top = Math.max(4, r.top - pad), bottom = Math.min(H - 4, r.bottom + pad);
-      const left = Math.max(4, r.left - pad), right = Math.min(W - 4, r.right + pad);
-      hole.style.cssText = `left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px`;
-      let y;
-      if (bottom + 12 + ch < H - 8) y = bottom + 12;
-      else if (top - 12 - ch > 8) y = top - 12 - ch;
-      else y = Math.max(8, H - ch - 12);   // großes Ziel: Karte unten darüberlegen
-      const x = Math.max(12, Math.min(W - cw - 12, (left + right) / 2 - cw / 2));
-      card.style.left = x + "px"; card.style.top = y + "px";
-    };
-    const fmt = (s) => esc(s).replace(/\n/g, "<br>");
-    const show = async (n) => {
-      const my = ++token;
-      i = Math.max(0, Math.min(steps.length - 1, n));
-      const s = steps[i], last = i === steps.length - 1;
-      card.classList.remove("in");
-      // Umgebung herstellen: Filter-Fenster / Detailansicht nur, wenn der Schritt sie braucht
-      if (!s.sheet && $sheet.innerHTML) $sheet.innerHTML = "";
-      if (!s.detail && st.detail) closeDetail();
-      if (s.tab && st.tab !== s.tab) switchTab(s.tab);
-      if (s.sheet && !$sheet.querySelector(".sheet")) { window.scrollTo(0, 0); openFilters(); }
-      if (s.detail && !st.detail) { const fc = document.querySelector(".fy-card"); if (fc) openDetail(fc.dataset.id); }
-      card.innerHTML = `<div class="tour-prog"><i style="width:${((i + 1) / steps.length) * 100}%"></i></div>
-        <div class="tour-n num">${i + 1} / ${steps.length}</div>
-        <h3>${fmt(tourText(s.k, "t"))}</h3><p>${fmt(tourText(s.k, "x"))}</p>
-        <div class="tour-btns">${last ? "" : `<button class="linkbtn" id="tskip">${esc(t("tour_skip"))}</button>`}<div class="grow"></div>
-          ${i > 0 ? `<button class="btn" id="tprev">${esc(t("back"))}</button>` : ""}
-          <button class="btn btn-primary" id="tnext">${esc(last ? t("tour_finish") : i === 0 ? t("tour_start") : t("tour_next"))}</button></div>`;
-      card.querySelector("#tnext").onclick = () => last ? end() : show(i + 1);
-      const pv = card.querySelector("#tprev"); if (pv) pv.onclick = () => show(i - 1);
-      const sk = card.querySelector("#tskip"); if (sk) sk.onclick = end;
-      await wait(s.sheet || s.detail ? 300 : 80);
-      if (my !== token) return;
-      target = s.sel ? document.querySelector(s.sel) : null;
-      if (target) {
-        const r = target.getBoundingClientRect();
-        if (s.sheet || s.detail || r.top < 0 || r.bottom > window.innerHeight) { target.scrollIntoView({ block: "center" }); await wait(60); }
-      }
-      if (my !== token) return;
-      place(); card.classList.add("in");
-      const nb = card.querySelector("#tnext"); if (nb) nb.focus({ preventScroll: true });
-      // Filter-Fenster / Detail fahren noch ein (und rechnen beim ersten Öffnen etwas): Lichtkegel kurz nachführen
-      const until = performance.now() + 900;
-      const follow = () => { if (my !== token) return; place(); if (performance.now() < until) requestAnimationFrame(follow); };
-      requestAnimationFrame(follow);
-    };
-    const onResize = () => place();
-    const onKey = (e) => {
-      if (e.key === "Escape") end();
-      else if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); i === steps.length - 1 ? end() : show(i + 1); }
-      else if (e.key === "ArrowLeft") show(i - 1);
-    };
-    function end() {
-      token++;
-      window.removeEventListener("resize", onResize); document.removeEventListener("keydown", onKey);
-      document.removeEventListener("scroll", onResize, true);
-      root.remove();
-      if ($sheet.innerHTML) $sheet.innerHTML = "";
-      if (st.detail) closeDetail();
-      if (st.tab !== "foryou") switchTab("foryou"); else render();
-      window.scrollTo(0, 0);
-    }
-    window.addEventListener("resize", onResize); document.addEventListener("keydown", onKey);
-    document.addEventListener("scroll", onResize, true);
-    show(0);
+    st.sf = loadSF();
   }
 
   // ---------------- Login ----------------
@@ -2133,7 +1999,7 @@
         st.data = await S.loadAll(); buildIndex();
         if (st.readyCar && st.idx.car[st.readyCar]) { toast(t("qa_ready") + " · " + carTitle(st.idx.car[st.readyCar])); st.readyCar = null; }
         if (st.detail) drawDetail(true);
-        else if (st.tab !== "swipe" && !$sheet.innerHTML && !document.getElementById("tour")) { const y = window.scrollY; render(); window.scrollTo(0, y); }
+        else if (!$sheet.innerHTML && !document.getElementById("wiz")) { const y = window.scrollY; render(); window.scrollTo(0, y); }
       } catch (e) { console.warn(e); }
       reloadTimer = null;
     }, delay);
@@ -2148,12 +2014,13 @@
       st.lang = m.lang || st.lang; localStorage.setItem("g2-lang", st.lang);
       st.lastVisit = m.last_visit || null;
       loadPrefs(m);
+      // Sofort zeichnen aus dem Zwischenspeicher (Autos in IndexedDB, Rest in localStorage), dann im Hintergrund abgleichen
       const cached = S.cached && S.cached();
-      if (cached && cached.res) { st.data = cached.res; buildIndex(); render(); }
+      const cachedCars = S.cachedCars ? await S.cachedCars().catch(() => null) : null;
+      if (cached && cached.res && cachedCars && cachedCars.length) { st.data = Object.assign({}, cached.res, { cars: cachedCars }); buildIndex(); render(); }
       try { st.data = await S.loadAll(); }
       catch (e) { if (!st.data) throw e; toast(t("offline")); }
       buildIndex();
-      if (!canWrite() && st.tab === "swipe") st.tab = "cars";
       render();
       S.subscribe((table, p) => {
         if (table === "submissions") {
@@ -2177,7 +2044,7 @@
       // Push: Abo dieses Geräts prüfen (danach Hinweis/Status neu zeichnen); Antippen einer Nachricht bei offener App
       refreshPushSub().then(() => {
         st.pushChecked = true;
-        if (["foryou", "more"].includes(st.tab) && !st.detail && !$sheet.innerHTML && !document.getElementById("tour")) { const y = window.scrollY; render(); window.scrollTo(0, y); }
+        if (["stars", "more"].includes(st.tab) && !st.detail && !$sheet.innerHTML && !document.getElementById("wiz")) { const y = window.scrollY; render(); window.scrollTo(0, y); }
       });
       if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", (e) => {
         if (e.data && e.data.type === "open") { try { openLink(new URL(e.data.url).searchParams); } catch (x) { } }
@@ -2192,7 +2059,7 @@
         history.replaceState(null, "", location.pathname + (keep.toString() ? "?" + keep : ""));
         openLink(qs);
       }
-      else maybeTour();
+      else maybeWizard();
     } catch (e) {
       console.error(e);
       $app.innerHTML = `<div class="login"><h1>GARAGE<span>/</span>02</h1><p class="err">${esc(e.message || e)}</p><button class="btn" onclick="location.reload()">↻</button></div>`;

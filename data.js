@@ -1,10 +1,34 @@
 // Datenschicht: Supabase (live) oder Demo (demo-data.json + localStorage).
 (function () {
   const cfg = window.GARAGE_CONFIG || {};
-  const LIST_COLS = "id,source,url,status,eligible,severe,title,make,model,series,variant,body,engine_code,engine_group," +
+  // App 2.0: schlanke Liste (nur 1. Foto, ohne Belegsätze/Gründe) – alles Weitere lädt die Detailansicht.
+  const LIST_COLS = "id,source,url,status,eligible,listed,star,star_fail,severe,title,make,model,series,variant,body,engine_code,engine_group," +
     "engine_confidence,engine_note,power_hp,displacement_ccm,fuel,transmission,first_reg,year,mileage_km,price_eur,price_type,hu," +
-    "seller_type,location_text,zip,dist_km,zone,images,auto_labels,exclude_reasons,score,price_history,first_seen,last_checked," +
-    "deleted_at,manual,archived,legacy,updated_at,dup_of,also_on,expected_price,deal_pct,offer_score,potential,submitted_by";
+    "seller_type,location_text,zip,dist_km,zone,img:images->>0,auto_labels,score,price_history,first_seen,last_checked," +
+    "deleted_at,manual,archived,updated_at,dup_of,also_on,expected_price,deal_pct,offer_score,potential,submitted_by";
+  const CARS_CACHE_V = 2;   // bei geänderten LIST_COLS erhöhen -> Zwischenspeicher wird neu befüllt
+
+  // Zwischenspeicher für die Autoliste (IndexedDB, mehrere MB – localStorage reicht dafür nicht)
+  const idb = {
+    db: null,
+    open() {
+      if (this.db) return Promise.resolve(this.db);
+      return new Promise((res, rej) => {
+        const r = indexedDB.open("garage02", 1);
+        r.onupgradeneeded = () => r.result.createObjectStore("kv");
+        r.onsuccess = () => { this.db = r.result; res(this.db); };
+        r.onerror = () => rej(r.error);
+      });
+    },
+    async get(k) {
+      try { const db = await this.open(); return await new Promise((res) => { const q = db.transaction("kv").objectStore("kv").get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); }
+      catch (e) { return null; }
+    },
+    async set(k, v) {
+      try { const db = await this.open(); await new Promise((res) => { const tx = db.transaction("kv", "readwrite"); tx.objectStore("kv").put(v, k); tx.oncomplete = res; tx.onerror = res; }); }
+      catch (e) { /* ohne Zwischenspeicher weiter */ }
+    },
+  };
 
   function lsGet(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
@@ -21,7 +45,7 @@
       const { error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw error;
     };
-    S.signOut = async () => { await sb.auth.signOut(); localStorage.removeItem("garage02-cache"); };
+    S.signOut = async () => { await sb.auth.signOut(); localStorage.removeItem("garage02-cache"); await idb.set("cars", null); };
 
     S.loadMembers = async () => {
       const session = await S.session();
@@ -36,6 +60,7 @@
       let out = [], from = 0;
       for (;;) {
         let q = sb.from(table).select(cols).range(from, from + 999);
+        if (opts.gt) q = q.gt(opts.gt[0], opts.gt[1]);
         if (opts.order) q = q.order(opts.order, { ascending: !!opts.asc });
         if (opts.limit) q = q.limit(opts.limit);
         const { data, error } = await q;
@@ -49,7 +74,7 @@
 
     S.loadAll = async () => {
       const [cars, ratings, labels, carLabels, comments, events, runs, impressions, dupMarks, settingsRows] = await Promise.all([
-        all("cars", LIST_COLS),
+        loadCars(),
         all("ratings", "car_id,user_id,rating,updated_at"),
         all("labels", "*", { order: "created_at", asc: true }),
         all("car_labels", "car_id,label_id,added_by,added_at"),
@@ -63,13 +88,32 @@
       const settings = {};
       settingsRows.forEach(r => settings[r.key] = r);
       const res = { cars, ratings, labels, carLabels, comments, events, runs, impressions, dupMarks, settings };
-      lsSet("garage02-cache", { at: Date.now(), res, me: S.me, members: S.members });
+      lsSet("garage02-cache", { at: Date.now(), res: Object.assign({}, res, { cars: [] }), me: S.me, members: S.members });
       return res;
     };
+    // Autos: aus dem Zwischenspeicher + nur, was sich seit dem letzten Laden geändert hat (updated_at)
+    async function loadCars() {
+      const cache = await idb.get("cars");
+      const ok = cache && cache.v === CARS_CACHE_V && Array.isArray(cache.rows);
+      const since = ok ? cache.since : null;
+      const fresh = await all("cars", LIST_COLS, since ? { gt: ["updated_at", since], order: "updated_at", asc: true } : {});
+      let rows = ok ? cache.rows : [];
+      if (fresh.length || !ok) {
+        const map = new Map(rows.map(r => [r.id, r]));
+        fresh.forEach(r => map.set(r.id, r));
+        rows = [...map.values()];
+      }
+      const max = rows.reduce((m, r) => (r.updated_at && r.updated_at > m ? r.updated_at : m), since || "");
+      // 2 Minuten Überlappung: Zeilen, die während des Ladens geändert wurden, kommen beim nächsten Mal sicher mit
+      const nextSince = max ? new Date(new Date(max).getTime() - 120000).toISOString() : null;
+      await idb.set("cars", { v: CARS_CACHE_V, rows, since: nextSince });
+      return rows;
+    }
     S.cached = () => lsGet("garage02-cache", null);
+    S.cachedCars = async () => { const c = await idb.get("cars"); return c && c.v === CARS_CACHE_V ? c.rows : null; };
 
     S.loadCarDetail = async (id) => {
-      const { data, error } = await sb.from("cars").select("description,desc_history,features,legacy").eq("id", id).single();
+      const { data, error } = await sb.from("cars").select("description,desc_history,features,legacy,images,label_src,rec_reasons,exclude_reasons").eq("id", id).single();
       if (error) throw error;
       return data;
     };
@@ -188,7 +232,12 @@
         runs: [{ finished_at: base.exported_at, stats: {} }], settings };
     };
     S.cached = () => null;
-    S.loadCarDetail = async (id) => { const c = base.cars.find(x => x.id === id) || {}; return { description: c.description, desc_history: c.desc_history, features: c.features, legacy: c.legacy }; };
+    S.loadCarDetail = async (id) => {
+      const c = base.cars.find(x => x.id === id) || {};
+      const label_src = {}; (c.auto_labels || []).forEach(l => { if (l.src) label_src[l.key] = l.src; });
+      return { description: c.description, desc_history: c.desc_history, features: c.features, legacy: c.legacy, images: c.images,
+        rec_reasons: c.rec_reasons, exclude_reasons: c.exclude_reasons, label_src };
+    };
     S.setRating = async (carId, rating) => {
       st.ratings = st.ratings.filter(r => !(r.car_id === carId && r.user_id === S.me.user_id));
       if (rating != null) st.ratings.push({ car_id: carId, user_id: S.me.user_id, rating, updated_at: new Date().toISOString() });
