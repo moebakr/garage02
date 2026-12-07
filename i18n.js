@@ -723,3 +723,6 @@ Object.assign(window.I18N.ar, {
   tuv_valid: "غير منتهٍ", fc_tuv_valid: "الفحص غير منتهٍ",
   f_counts_hint: "الأرقام = السيارات مع باقي فلاترك ضمن نطاق {r}. لتغيير النطاق: الزر 📍 فوق القائمة.",
 });
+// g2-v18: Rost nur vermutet/leicht
+Object.assign(window.I18N.de, { lbl_rost_light: "Rost (leicht/vermutet)" });
+Object.assign(window.I18N.ar, { lbl_rost_light: "صدأ (خفيف/محتمل)" });
