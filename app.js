@@ -981,6 +981,12 @@
   }
   window.addEventListener("popstate", () => { if (st.detail) closeDetail(true); });
 
+  // Begründungen aus dem Suchlauf (deutsch) für die arabische Ansicht: feste Bausteine ersetzen, Technik-Kürzel bleiben
+  const REC_AR = [["Schaden laut Beschreibung:", "عطل حسب الوصف:"], ["Bastler/Schaden laut Titel", "للتصليح/متضررة حسب العنوان"],
+    ["Bastler/Export", "للتصليح/للتصدير"], ["Motorschaden", "عطل في المحرك"], ["Getriebeschaden", "عطل في ناقل الحركة"],
+    ["Rost tragend", "صدأ في أجزاء حاملة"], ["Motor nicht erkennbar", "المحرك غير معروف"], ["– nicht empfohlen", "– غير موصى به"],
+    ["Automatik", "أوتوماتيك"], ["Allrad", "دفع رباعي"], ["N-Motor", "محرك N"], ["Benziner", "بنزين"], ["Motor ", "المحرك "]];
+  const recText = (r) => st.lang !== "ar" ? r : REC_AR.reduce((x, [de, ar]) => x.split(de).join(ar), String(r));
   // Einfache Bewertung (3 Knöpfe) für alle; die feine 5er-Skala nur in der erweiterten Ansicht.
   // 5/4 = 👍, 3/2 = 🤔, 1 = 👎 – gespeichert wird weiter die bekannte Stufe (4, 3 bzw. 1).
   const SIMPLE_RATE = [[4, "👍", "rs_4"], [3, "🤔", "rs_3"], [1, "👎", "rs_1"]];
@@ -1032,7 +1038,7 @@
         ${favBy.length ? `<div class="fav-by">♥ ${esc(t("fav_by", { n: favBy.join(", ") }))}</div>` : ""}
         ${sameCarHtml(c)}
         ${c.potential ? `<div class="pot-badge">💡 ${esc(t("pot_badge"))}</div>` : ""}
-        ${!c.potential && !c.eligible && !c.manual && recWhy.length ? `<div class="excluded">${esc(t(c.listed ? "why_not_rec" : "excluded"))}: ${esc(recWhy.join(", "))}</div>` : ""}
+        ${!c.potential && !c.eligible && !c.manual && recWhy.length ? `<div class="excluded">${esc(t(c.listed ? "why_not_rec" : "excluded"))}: ${esc(recWhy.map(recText).join(st.lang === "ar" ? "، " : ", "))}</div>` : ""}
         ${c.expected_price ? `<div class="market"><div><small>${esc(t("market_value"))}</small><b class="num">≈ ${esc(fmtPrice(c.expected_price))}</b></div>
           <div>${dealHtml(c, true)}</div>${adv ? `<div><small>${esc(t("offer_score"))}</small><b class="num">${esc(c.offer_score ?? "–")}</b></div>` : ""}</div>` : ""}
         <div class="tags d-tags" style="margin-top:10px">${tagsHtml(c, 0, lsrc).replace(/<span class="tag star">[^<]*<\/span>/, "")}</div>
@@ -1829,7 +1835,7 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
-  const APP_VERSION = "g2-v22";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
+  const APP_VERSION = "g2-v23";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
   const PUSH_DEFAULTS = { new: true, engines: ["M54B30"].concat(M57_VARIANTS), price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
   const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = expandGroups(p.engines); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
