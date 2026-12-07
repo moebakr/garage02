@@ -729,3 +729,6 @@ Object.assign(window.I18N.ar, { lbl_rost_light: "صدأ (خفيف/محتمل)" }
 // g2-v19: Hinweis, wenn ein Inserat lange nicht nachgeprüft wurde (mobile.de wird gedrosselt geprüft)
 Object.assign(window.I18N.de, { lbl_stale: "seit {n} Tagen nicht geprüft" });
 Object.assign(window.I18N.ar, { lbl_stale: "لم يُفحص منذ {n} أيام" });
+// g2-v20: Portal-Angabe "Beschädigtes Fahrzeug" ist ein Hinweis, kein Unfall
+Object.assign(window.I18N.de, { lbl_beschaedigt: "Als beschädigt markiert" });
+Object.assign(window.I18N.ar, { lbl_beschaedigt: "مُعلَّمة كمتضررة" });
