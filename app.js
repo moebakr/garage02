@@ -277,7 +277,8 @@
     if (f.kmMax < KM_TOP && c.mileage_km != null && c.mileage_km > f.kmMax) return false;
     if (f.yearMin > YEAR_LOW && c.year && c.year < f.yearMin) return false;
     if (f.minScore > 0 && (c.score ?? 0) < f.minScore) return false;
-    if (f.tuv !== "any") { const l = huLeft(c); if (l == null || l < (f.tuv === "12" ? 12 : 0)) return false; }
+    // "nicht abgelaufen": Inserate ohne TÜV-Angabe bleiben drin (Label "TÜV ?"); "mind. 12 Monate" verlangt eine Angabe
+    if (f.tuv !== "any") { const l = huLeft(c); if (l == null ? f.tuv === "12" : l < (f.tuv === "12" ? 12 : 0)) return false; }
     if (f.seller !== "all" && sellerClass(c) !== f.seller) return false;
     if (f.manualOnly && c.transmission === "automatik") return false;
     if (f.source !== "all" && c.source !== f.source) return false;
@@ -627,6 +628,7 @@
           <button class="btn btn-sm${mv && mvSame ? "" : " btn-primary"}" id="fsave" ${mv && mvSame ? "disabled" : ""}>${esc(mv ? t("myview_update") : t("myview_save"))}</button></div>
         <div class="fsec"><div class="fl">${esc(t("f_make"))}</div>${seg("make", [["bmw", "BMW"], ["vag", t("make_vag")], ["all", t("all")]])}</div>
         <div class="fsec" id="fs-engines"><div class="fl">${esc(t("f_engine"))} <small>${esc(t("tap_hide"))}</small>${allNone("hideEngines", f.make)}</div>
+          <div class="fsub">${esc(t("f_counts_hint", { r: t((RADIUS_MODES.find(m => m[0] === st.radius) || RADIUS_MODES[0])[1]) }))}</div>
           ${toggles("hideEngines", groups.map(g => [g, groupName(g), GROUP_SUB[g] || "", GROUP_COLOR[g], nEng[g]]))}</div>
         <div class="fsec" id="fs-models"><div class="fl">${esc(t("f_model"))} <small>${esc(t("tap_hide"))}</small>${allNone("hideModels", f.make)}</div>
           ${fams.map(modelBlock).join("")}</div>
@@ -1826,7 +1828,7 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
-  const APP_VERSION = "g2-v15";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
+  const APP_VERSION = "g2-v16";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
   const PUSH_DEFAULTS = { new: true, engines: ["M54B30"].concat(M57_VARIANTS), price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
   const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = expandGroups(p.engines); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

@@ -714,3 +714,12 @@ Object.assign(window.I18N.ar, {
   tour_playlists_x: "قوائمكم الخاصة (مثل «للمعاينة») وقوائم تلقائية: المفضلة، غير المقيّمة، حسب المحرك. في كل سيارة: «📂 أضف إلى قائمة».",
   tour_swipe_x: "«👆 أعطِ انطباعك»: تصفح سريع – يمين 👍، يسار 👎، أعلى 🔥. ليس تقييمًا بعد، لكنه يعلّم «لك» ذوقك.",
 });
+// g2-v16: TÜV-Filter "nicht abgelaufen" behält Inserate ohne Angabe; Hinweis, dass Zahlen den Umkreis enthalten
+Object.assign(window.I18N.de, {
+  tuv_valid: "nicht abgelaufen", fc_tuv_valid: "TÜV nicht abgelaufen",
+  f_counts_hint: "Zahlen = Autos mit deinen übrigen Filtern im Umkreis {r}. Umkreis ändern: Chip 📍 über der Liste.",
+});
+Object.assign(window.I18N.ar, {
+  tuv_valid: "غير منتهٍ", fc_tuv_valid: "الفحص غير منتهٍ",
+  f_counts_hint: "الأرقام = السيارات مع باقي فلاترك ضمن نطاق {r}. لتغيير النطاق: الزر 📍 فوق القائمة.",
+});
