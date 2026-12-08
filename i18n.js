@@ -53,7 +53,7 @@ window.I18N = {
     lbl_hu_new: "TÜV neu", lbl_hu_none: "TÜV ?", lbl_hu_exp: "TÜV abgelaufen", lbl_hu: "TÜV {d}",
     lbl_abgemeldet: "Abgemeldet", lbl_rost_schwer: "Rost tragend", lbl_rost: "Rost", lbl_unfall: "Unfall",
     lbl_unfallfrei: "Unfallfrei", lbl_motor_defekt: "Motorschaden", lbl_getriebe_defekt: "Getriebeschaden",
-    lbl_bastler: "Bastler/Export", lbl_defekt: "Mängel genannt", lbl_scheckheft: "Scheckheft/Belege",
+    lbl_bastler: "Bastlerfahrzeug", lbl_defekt: "Mängel genannt", lbl_scheckheft: "Scheckheft/Belege",
     lbl_maengel: "Mängel genannt", lbl_geraeusch: "Geräusche genannt", lbl_export: "Lieber an Händler/Export",
     lbl_neuteile: "Neuteile", lbl_garage: "Garagenwagen", lbl_rentner: "Erste Hand", lbl_winterauto: "Winterauto",
     lbl_preis_top: "Top-Preis", lbl_preis_hoch: "Oberes Budget", lbl_km_low: "Wenig km", lbl_km_high: "Viele km",
@@ -300,7 +300,7 @@ window.I18N = {
    "lbl_unfallfrei": "خالية من الحوادث",
    "lbl_motor_defekt": "عطل في المحرك",
    "lbl_getriebe_defekt": "تلف ناقل الحركة",
-   "lbl_bastler": "للهواة أو للتصدير",
+   "lbl_bastler": "سيارة للتصليح",
    "lbl_defekt": "البائع يذكر العيوب",
    "lbl_maengel": "البائع يذكر العيوب",
    "lbl_geraeusch": "البائع يذكر أصواتًا غريبة",
@@ -434,7 +434,7 @@ Object.assign(window.I18N.de, {
   p_allow_5x: "Auch 5er", p_allow_5x_hint: "nur mit deinen Motoren, bekommen Abzug gegenüber dem 3er",
   p_engines: "Motoren", p_fav_hint: "Für diese Motoren gelten großzügigere Grenzen: mehr Budget, weitere Anfahrt, mehr Kilometer.",
   p_automatic: "Automatik erlaubt", p_ideal_price: "Wunschpreis (bis hier volle Punkte)",
-  p_no_severe: "Schadensfälle gar nicht aufnehmen", p_no_severe_hint: "Motor- oder Getriebeschaden, tragender Rost, Bastler/Export laut Beschreibung",
+  p_no_severe: "Schadensfälle gar nicht aufnehmen", p_no_severe_hint: "Motor- oder Getriebeschaden, tragender Rost, Bastlerfahrzeug laut Beschreibung",
   p_defaults: "Standard", p_err_price: "„Preis ab“ muss kleiner als „Preis bis“ sein.",
 });
 Object.assign(window.I18N.ar, {
@@ -460,7 +460,7 @@ Object.assign(window.I18N.ar, {
   p_allow_5x: "أيضًا الفئة 5", p_allow_5x_hint: "فقط بمحركاتك المفضلة، مع خصم نقاط مقارنة بالفئة 3",
   p_engines: "المحركات", p_fav_hint: "لهذه المحركات حدود أوسع: ميزانية أكبر، مسافة أبعد، كيلومترات أكثر.",
   p_automatic: "ناقل حركة أوتوماتيكي مسموح", p_ideal_price: "السعر المرغوب (حتى هذا السعر نقاط كاملة)",
-  p_no_severe: "عدم إدراج السيارات المعطوبة إطلاقًا", p_no_severe_hint: "عطل في المحرك أو ناقل الحركة، صدأ في الهيكل الحامل، للهواة/للتصدير حسب الوصف",
+  p_no_severe: "عدم إدراج السيارات المعطوبة إطلاقًا", p_no_severe_hint: "عطل في المحرك أو ناقل الحركة، صدأ في الهيكل الحامل، سيارة للتصليح حسب الوصف",
   p_defaults: "الإعدادات الافتراضية", p_err_price: "يجب أن يكون «السعر من» أقل من «السعر حتى».",
 });
 
@@ -780,7 +780,7 @@ Object.assign(window.I18N.de, {
   // Sterne
   stars_title: "Sterne – kaufbereit", stars_sub: "Autos, bei denen auf den ersten Blick alles stimmt.", stars_what: "Was heißt ⭐?",
   starc_rec: "Empfohlen: Motor und Getriebe passen", starc_tuv: "TÜV frisch: neu oder in den letzten 6 Monaten gemacht",
-  starc_labels: "Keine Mängel-Hinweise (Rost, Unfall, Defekt, Geräusche, nur Händler/Export …)", starc_km: "Höchstens 250.000 km",
+  starc_labels: "Keine Mängel-Hinweise (Rost, Unfall, Defekt, Geräusche, Bastler …)", starc_km: "Höchstens 250.000 km",
   starc_price: "Preis höchstens 10 % über Marktwert", starc_photos: "Mindestens 3 Fotos", starc_text: "Beschreibung mit Inhalt",
   starc_cheap: "Preis nicht verdächtig niedrig (nicht mehr als 60 % unter Marktwert)",
   star_yes: "Stern-Auto: alles erfüllt", star_no: "Stern-Check", star_short: "Stern",
@@ -859,7 +859,7 @@ Object.assign(window.I18N.ar, {
   sort2_tuv: "الفحص (TÜV)", sort2_tuv_x: "الأطول صلاحية في الأعلى", sort2_deal: "تحت سعر السوق", sort2_deal_x: "أكبر توفير في الأعلى",
   stars_title: "النجوم – جاهزة للشراء", stars_sub: "سيارات يبدو فيها كل شيء سليمًا من النظرة الأولى.", stars_what: "ماذا تعني ⭐؟",
   starc_rec: "موصى بها: المحرك وناقل الحركة مناسبان", starc_tuv: "فحص TÜV جديد: أُجري خلال آخر 6 أشهر",
-  starc_labels: "لا ملاحظات عيوب (صدأ، حادث، عطل، أصوات، للتاجر/للتصدير فقط …)", starc_km: "250.000 كم كحد أقصى",
+  starc_labels: "لا ملاحظات عيوب (صدأ، حادث، عطل، أصوات، للتصليح …)", starc_km: "250.000 كم كحد أقصى",
   starc_price: "السعر لا يزيد أكثر من 10 % عن سعر السوق", starc_photos: "3 صور على الأقل", starc_text: "وصف فيه معلومات",
   starc_cheap: "السعر ليس منخفضًا بشكل مريب (لا يقل عن سعر السوق بأكثر من 60 %)",
   star_yes: "سيارة نجمة: كل الشروط متحققة", star_no: "فحص النجمة", star_short: "نجمة",

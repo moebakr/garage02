@@ -435,7 +435,7 @@
   const engRec = (k) => !!(ENGINES[k] && ENGINES[k].rec);
   const engOfMake = (mk, rec) => Object.keys(ENGINES).filter(k => ENGINES[k].mk === mk && (rec == null || !!ENGINES[k].rec === rec));
   const fuelOf = (c) => /diesel/i.test(c.fuel || "") ? "diesel" : /benz|super/i.test(c.fuel || "") ? "benzin" : "other";
-  const PROBLEM_KEYS = ["rost", "rost_schwer", "unfall", "beschaedigt", "defekt", "motor_defekt", "getriebe_defekt", "bastler", "abgemeldet", "motor_unklar"];
+  const PROBLEM_KEYS = ["rost", "rost_schwer", "unfall", "beschaedigt", "defekt", "maengel", "geraeusch", "motor_defekt", "getriebe_defekt", "bastler", "abgemeldet", "motor_unklar"];
   const hasProblem = (c) => !!c.severe || (c.auto_labels || []).some(l => PROBLEM_KEYS.includes(l.key));
   const isAdv = () => !!(st.prefs && st.prefs.adv);
 
@@ -942,7 +942,7 @@
   }
   // ---------------- Detail ----------------
   const HL = [
-    ["bad", /(rost(?!frei)\w*|durchgerostet|unfall(?!frei)\w*|defekt\w*|motorschaden|getriebeschaden|kopfdichtung|ölverlust|undicht\w*|kaputt|ausgefallen|abgemeldet|ohne t[üu]v|kein(en)? (gültigen )?t[üu]v|bastler|export|gewerbetreibende\w*|\bleuchtet|fehlermeldung|beschädigt|delle\w*|kratzer|geräusch\w*|klacker\w*|klapper\w*|rassel\w*|quietsch\w*|ruckel\w*|\bmängel|ölverbrauch|ölfeucht|auf wunsch|gegen aufpreis)/gi],
+    ["bad", /(rost(?!frei)\w*|durchgerostet|unfall(?!frei)\w*|defekt\w*|motorschaden|getriebeschaden|kopfdichtung|ölverlust|undicht\w*|kaputt|ausgefallen|abgemeldet|ohne t[üu]v|kein(en)? (gültigen )?t[üu]v|bastler|\bleuchtet|fehlermeldung|beschädigt|delle\w*|kratzer|geräusch\w*|klacker\w*|klapper\w*|rassel\w*|quietsch\w*|ruckel\w*|\bmängel|ölverbrauch|ölfeucht|auf wunsch|gegen aufpreis)/gi],
     ["good", /(scheckheft\w*|rechnung\w*|belege|unfallfrei|rostfrei|garage\w*|t[üu]v neu|hu neu|neu(e|er|es)? (kupplung|bremsen|reifen|wasserpumpe|batterie|steuerkette|zahnriemen)|erneuert|gewechselt|getauscht|1\. hand|erste hand|nichtraucher)/gi],
   ];
   function highlight(text) {
@@ -983,7 +983,7 @@
 
   // Begründungen aus dem Suchlauf (deutsch) für die arabische Ansicht: feste Bausteine ersetzen, Technik-Kürzel bleiben
   const REC_AR = [["Schaden laut Beschreibung:", "عطل حسب الوصف:"], ["Bastler/Schaden laut Titel", "للتصليح/متضررة حسب العنوان"],
-    ["Bastler/Export", "للتصليح/للتصدير"], ["Motorschaden", "عطل في المحرك"], ["Getriebeschaden", "عطل في ناقل الحركة"],
+    ["Bastlerfahrzeug", "سيارة للتصليح"], ["Bastler/Export", "للتصليح/للتصدير"], ["Motorschaden", "عطل في المحرك"], ["Getriebeschaden", "عطل في ناقل الحركة"],
     ["Rost tragend", "صدأ في أجزاء حاملة"], ["Motor nicht erkennbar", "المحرك غير معروف"], ["– nicht empfohlen", "– غير موصى به"],
     ["Automatik", "أوتوماتيك"], ["Allrad", "دفع رباعي"], ["N-Motor", "محرك N"], ["Benziner", "بنزين"], ["Motor ", "المحرك "]];
   const recText = (r) => st.lang !== "ar" ? r : REC_AR.reduce((x, [de, ar]) => x.split(de).join(ar), String(r));
@@ -1835,7 +1835,7 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
-  const APP_VERSION = "g2-v24";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
+  const APP_VERSION = "g2-v25";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
   const PUSH_DEFAULTS = { new: true, engines: ["M54B30"].concat(M57_VARIANTS), price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
   const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = expandGroups(p.engines); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
