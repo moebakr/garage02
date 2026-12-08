@@ -897,3 +897,15 @@ Object.assign(window.I18N.ar, {
   wiz_how_feed: "سيارات جديدة وتغييرات في الأسعار تناسب بحثك.",
   wiz_skip: "تخطي", wiz_start: "هيا نبدأ", wiz_done: "إلى التطبيق", wiz_saved: "تم حفظ بحثك",
 });
+
+// g2-v26 (08.12.2026): Fotos im Vollbild, neue Motor-Schlüssel
+Object.assign(window.I18N.de, {
+  lb_hint: "Zoomen: zwei Finger oder doppelt tippen · Schließen: nach unten wischen",
+  group_F_ECO: "EcoBoost (Turbo)", group_HO_OTHER: "andere Benziner",
+  group_F_DUR: "Duratec 1.8 / 2.0",
+});
+Object.assign(window.I18N.ar, {
+  lb_hint: "للتكبير: إصبعان أو نقرتان · للإغلاق: اسحب للأسفل",
+  group_F_ECO: "EcoBoost (توربو)", group_HO_OTHER: "بنزين أخرى",
+  group_F_DUR: "Duratec 1.8 / 2.0",
+});

@@ -270,9 +270,11 @@
     const k = c.engine_group;
     if (!k || k === "UNK") return `<span class="engine none">${esc(c.engine_code || t("group_none"))}</span>`;
     const unsure = c.engine_confidence !== "sicher" ? " unsure" : "";
+    // 08.12.: außer BMW den genauen Motor zeigen ("1.8 Duratec" statt der Gruppe "Duratec 1.8 / 2.0")
+    const name = makeOf(c) !== "bmw" && /\d/.test(c.engine_code || "") ? c.engine_code : engName(k);
     // nicht empfohlene Motoren (N46, 1.6 TDCi …): grau mit Rahmen – sofort erkennbar
-    return engRec(k) ? `<span class="engine${unsure}" style="background:${engColor(k)}">${esc(engName(k))}</span>`
-      : `<span class="engine norec${unsure}">${esc(engName(k))}</span>`;
+    return engRec(k) ? `<span class="engine${unsure}" style="background:${engColor(k)}">${esc(name)}</span>`
+      : `<span class="engine norec${unsure}">${esc(name)}</span>`;
   }
   function autoLabelText(l) {
     const k = l.key;
@@ -405,9 +407,10 @@
     VW16: { mk: "vag", rec: 1 }, VW20: { mk: "vag", rec: 1, label: "2.0 8V", sub: "115 PS", color: "#fde68a" },
     VW18T: { mk: "vag", rec: 1 }, VW19TDI: { mk: "vag", rec: 1, label: "1.9 TDI", sub: "90–130 PS", color: "#f59e0b" },
     VAG_TFSI: { mk: "vag", label: "1.8 TFSI" }, VAG_D: { mk: "vag", label: "andere TDI" }, VAG_OTHER: { mk: "vag", label: "andere Benziner" },
-    F_DUR: { mk: "ford", rec: 1, label: "1.8/2.0 Duratec", sub: "125–145 PS", color: "#38bdf8" },
+    F_DUR: { mk: "ford", rec: 1, label: "Duratec 1.8 / 2.0", sub: "1.8 = 125 PS · 2.0 = 145 PS", color: "#38bdf8" },
     F_TDCI20: { mk: "ford", rec: 1, label: "2.0 TDCi", sub: "136–140 PS", color: "#0ea5e9" },
     F_TDCI16: { mk: "ford", label: "1.6 TDCi (meiden)" }, F_D: { mk: "ford", label: "andere TDCi" }, F_OTHER: { mk: "ford", label: "andere Benziner" },
+    F_ECO: { mk: "ford", label: "EcoBoost (Turbo)", sub: "1.0 / 1.5 / 1.6" },
     MZ_MZR: { mk: "mazda", rec: 1, label: "MZR 1.6–2.3", sub: "Benziner", color: "#fca5a5" },
     MZ_D: { mk: "mazda", label: "Diesel" }, MZ_OTHER: { mk: "mazda", label: "andere" },
     VO_NA: { mk: "volvo", rec: 1, label: "1.6–2.4 Sauger", sub: "Benziner", color: "#a5b4fc" },
@@ -415,6 +418,7 @@
     TY_VVTI: { mk: "toyota", rec: 1, label: "1.4/1.6 VVT-i", sub: "ab 2005", color: "#fdba74" },
     TY_OLD: { mk: "toyota", label: "VVT-i vor 2005" }, TY_D: { mk: "toyota", label: "Diesel" },
     HO_I: { mk: "honda", rec: 1, label: "i-VTEC", sub: "Benziner", color: "#86efac" }, HO_D: { mk: "honda", label: "Diesel" },
+    HO_OTHER: { mk: "honda", label: "andere Benziner", sub: "1.4 ohne VTEC, i-DSI, V6" },
     HK_GAMMA: { mk: "hk", rec: 1, label: "1.4/1.6 Gamma", sub: "Benziner", color: "#5eead4" },
     HK_D: { mk: "hk", label: "Diesel" }, HK_OTHER: { mk: "hk", label: "andere" },
     UNK: { mk: "*", label: "Motor unklar" },
@@ -979,7 +983,136 @@
     // Liste an derselben Stelle neu zeichnen (♥, Bewertung, "Nicht interessant" sollen sofort sichtbar sein)
     if (st.tab !== "more") { const y = window.scrollY; render(); window.scrollTo(0, y); }
   }
-  window.addEventListener("popstate", () => { if (st.detail) closeDetail(true); });
+  window.addEventListener("popstate", () => {
+    if (lbSkipPop) { lbSkipPop = false; return; }
+    if (document.querySelector(".lightbox")) { closeLightbox(true); return; }   // Zurück-Geste schließt erst das Vollbild
+    if (st.detail) closeDetail(true);
+  });
+
+  // ---------------- Fotos im Vollbild (08.12.2026) ----------------
+  // Wischen = nächstes Foto, zwei Finger / Doppeltipp = Zoom, nach unten wischen / ✕ / Zurück = schließen.
+  let lbSkipPop = false;
+  function closeLightbox(fromPop) {
+    const lb = document.querySelector(".lightbox");
+    if (!lb) return;
+    const i = lb._idx ? lb._idx() : 0;
+    lb.remove();
+    document.body.classList.remove("lb-open");
+    document.removeEventListener("keydown", lbKeys);
+    if (!fromPop && history.state && history.state.lb) { lbSkipPop = true; history.back(); }
+    const gal = document.querySelector("#gal");      // Galerie im Detail auf dasselbe Foto stellen
+    if (gal && gal.children[i]) gal.children[i].scrollIntoView({ block: "nearest", inline: "start" });
+  }
+  function lbKeys(e) {
+    const lb = document.querySelector(".lightbox");
+    if (!lb) return;
+    if (e.key === "Escape") closeLightbox();
+    if (e.key === "ArrowRight" || e.key === "ArrowLeft") lb._go(e.key === "ArrowRight" ? 1 : -1);
+  }
+  function openLightbox(imgs, start) {
+    if (!imgs.length) return;
+    closeLightbox(true);
+    const lb = document.createElement("div");
+    lb.className = "lightbox";
+    lb.setAttribute("role", "dialog");
+    lb.innerHTML = `<div class="lb-track" dir="ltr">${imgs.map(u => `<div class="lb-slide"><img src="${esc(u)}" referrerpolicy="no-referrer" alt="" draggable="false"></div>`).join("")}</div>
+      <button class="lb-close" aria-label="${esc(t("close"))}">✕</button>
+      ${imgs.length > 1 ? `<div class="lb-count"><b>${start + 1}</b> / ${imgs.length}</div>` : ""}
+      <div class="lb-hint">${esc(t("lb_hint"))}</div>`;
+    document.body.appendChild(lb);
+    document.body.classList.add("lb-open");
+    history.pushState({ detail: st.detail && st.detail.id, lb: 1 }, "");
+    const track = lb.querySelector(".lb-track"), cnt = lb.querySelector(".lb-count b");
+    const W = () => track.clientWidth || 1;
+    const idx = () => Math.max(0, Math.min(imgs.length - 1, Math.round(track.scrollLeft / W())));
+    lb._idx = idx;
+    lb._go = (d) => { reset(); track.scrollTo({ left: (idx() + d) * W(), behavior: "smooth" }); };
+    requestAnimationFrame(() => { track.scrollLeft = start * W(); });
+    track.addEventListener("scroll", () => { if (cnt) cnt.textContent = idx() + 1; }, { passive: true });
+    lb.querySelector(".lb-close").onclick = () => closeLightbox();
+    document.addEventListener("keydown", lbKeys);
+    lb.addEventListener("gesturestart", (e) => e.preventDefault());   // iOS: nicht die ganze Seite zoomen
+    // Zoom: Zustand gilt für das aktuelle Foto; beim Blättern zurücksetzen
+    let z = { s: 1, x: 0, y: 0, img: null };
+    const imgAt = () => track.children[idx()] && track.children[idx()].querySelector("img");
+    const clampZ = () => {
+      const mx = (z.s - 1) * W() / 2, my = (z.s - 1) * track.clientHeight / 2;
+      z.x = Math.max(-mx, Math.min(mx, z.x)); z.y = Math.max(-my, Math.min(my, z.y));
+    };
+    const apply = () => {
+      if (!z.img) return;
+      clampZ();
+      z.img.style.transform = z.s > 1.01 ? `translate(${z.x}px, ${z.y}px) scale(${z.s})` : "";
+      track.classList.toggle("zoomed", z.s > 1.01);
+    };
+    function reset() { if (z.img) z.img.style.transform = ""; z = { s: 1, x: 0, y: 0, img: null }; track.classList.remove("zoomed"); }
+    const zoomAt = (px, py, s) => {
+      z.img = imgAt();
+      const r = track.getBoundingClientRect();
+      z.s = s; z.x = (r.left + r.width / 2 - px) * (s - 1); z.y = (r.top + r.height / 2 - py) * (s - 1);
+      apply();
+    };
+    const dist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    let pinch = null, pan = null, swipe = null, lastTap = 0;
+    track.addEventListener("touchstart", (e) => {
+      const img = imgAt();
+      if (z.img && z.img !== img) reset();
+      z.img = img;
+      if (e.touches.length === 2) {
+        pinch = { d: dist(e.touches[0], e.touches[1]) || 1, s: z.s }; pan = null; swipe = null;
+        e.preventDefault();
+      } else if (e.touches.length === 1) {
+        const p = e.touches[0];
+        if (z.s > 1.01) pan = { x: p.clientX - z.x, y: p.clientY - z.y };
+        else swipe = { x: p.clientX, y: p.clientY, t: Date.now() };
+      }
+    }, { passive: false });
+    track.addEventListener("touchmove", (e) => {
+      if (pinch && e.touches.length === 2) {
+        z.s = Math.min(4, Math.max(1, pinch.s * dist(e.touches[0], e.touches[1]) / pinch.d));
+        apply(); e.preventDefault();
+      } else if (pan && e.touches.length === 1) {
+        z.x = e.touches[0].clientX - pan.x; z.y = e.touches[0].clientY - pan.y;
+        apply(); e.preventDefault();
+      }
+    }, { passive: false });
+    track.addEventListener("touchend", (e) => {
+      if (e.touches.length < 2) pinch = null;
+      if (e.touches.length) return;
+      pan = null;
+      if (z.s <= 1.02 && z.img) reset();
+      const p = e.changedTouches[0];
+      if (swipe && p) {
+        const dx = p.clientX - swipe.x, dy = p.clientY - swipe.y;
+        if (dy > 110 && Math.abs(dx) < 70) { swipe = null; closeLightbox(); return; }   // nach unten wischen
+        if (Math.abs(dx) < 10 && Math.abs(dy) < 10) {                                     // Doppeltipp = Zoom an/aus
+          const now = Date.now();
+          if (now - lastTap < 320) { lastTap = 0; if (z.s > 1.01) reset(); else zoomAt(p.clientX, p.clientY, 2.5); }
+          else lastTap = now;
+        }
+      }
+      swipe = null;
+    });
+    track.addEventListener("dblclick", (e) => { if (z.s > 1.01) reset(); else zoomAt(e.clientX, e.clientY, 2.5); });
+    setTimeout(() => { const h = lb.querySelector(".lb-hint"); if (h) h.classList.add("gone"); }, 3500);
+  }
+
+  // ---------------- Inserat im echten Browser öffnen (08.12.2026) ----------------
+  // Als Home-Bildschirm-App öffnet iOS Links sonst in einem eingebetteten Browser-Fenster. Ab iOS 17 öffnet
+  // "x-safari-https://…" direkt Safari. Überall sonst (Android, PC, Safari-Tab) bleibt es ein normaler neuer Tab.
+  const IOS_APP = /iP(hone|ad|od)/.test(navigator.userAgent) && (navigator.standalone === true ||
+    (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches));
+  function openExternal(url) {
+    if (!url) return;
+    if (IOS_APP && /^https?:\/\//i.test(url)) window.location.href = "x-safari-" + url.replace(/^http:\/\//i, "https://");
+    else window.open(url, "_blank", "noopener");
+  }
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest("a.ext");
+    if (!a || !IOS_APP) return;
+    e.preventDefault();
+    openExternal(a.getAttribute("href"));
+  });
 
   // Begründungen aus dem Suchlauf (deutsch) für die arabische Ansicht: feste Bausteine ersetzen, Technik-Kürzel bleiben
   const REC_AR = [["Schaden laut Beschreibung:", "عطل حسب الوصف:"], ["Bastler/Schaden laut Titel", "للتصليح/متضررة حسب العنوان"],
@@ -1022,7 +1155,7 @@
       <div class="d-bar"><button class="icon-btn" id="dback" aria-label="${esc(t("back"))}">${ICON.back}</button>
         <div class="t">${esc(carTitle(c))}</div>
         <button class="icon-btn d-heart${fav ? " on" : ""}" id="dfav" aria-label="${esc(t("fav_btn"))}" aria-pressed="${fav}">${fav ? "♥" : "♡"}</button>
-        ${url ? `<a class="d-open" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t("open_listing"))} ${ICON.ext}</a>` : ""}</div>
+        ${url ? `<a class="d-open ext" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t("open_listing"))} ${ICON.ext}</a>` : ""}</div>
       <div class="g-count"><div class="gallery" id="gal">${imgs.length ? imgs.map((u, i) => `<img src="${esc(u)}" referrerpolicy="no-referrer" ${i > 1 ? 'loading="lazy"' : ""} alt="">`).join("") : `<div class="noimg">—</div>`}</div>
         ${imgs.length > 1 ? `<span id="gc">1 / ${imgs.length}</span>` : ""}</div>
       <div class="d-main">
@@ -1103,6 +1236,7 @@
     el.querySelector("#dback").onclick = () => closeDetail();
     const gal = el.querySelector("#gal"), gc = el.querySelector("#gc");
     if (gal && gc) gal.onscroll = () => { gc.textContent = `${Math.round(Math.abs(gal.scrollLeft) / gal.clientWidth) + 1} / ${imgs.length}`; };
+    if (gal) gal.querySelectorAll("img").forEach((im, i) => im.onclick = () => openLightbox(imgs, i));   // Tipp = Vollbild
     const favToggle = () => { toggleFav(c.id); drawDetail(true); };
     el.querySelector("#dfav").onclick = favToggle;
     el.querySelector("#qfav").onclick = favToggle;
@@ -1199,7 +1333,7 @@
         const diffs = car ? diffList(c, car) : [];
         return `<div class="sc-row"><div class="grow"><b>${esc(a.source || "?")}</b>${a.price ? ` · <span class="num">${esc(fmtPrice(a.price))}</span>` : ""}
           <small>${esc(diffs.length ? diffs.join(" · ") : car ? t("diff_none") : "")}</small></div>
-          ${safeUrl(a.url) ? `<a class="btn btn-sm" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${esc(t("open_short"))} ↗</a>` : ""}
+          ${safeUrl(a.url) ? `<a class="btn btn-sm ext" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${esc(t("open_short"))} ↗</a>` : ""}
           ${a.mark && canWrite() ? `<button class="btn btn-sm" data-unmerge="${esc(a.mark.car_id + "|" + a.mark.dup_id)}">${esc(t("dup_split"))}</button>` : ""}</div>`;
       }).join("")}</div>`;
   }
@@ -1835,7 +1969,7 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
-  const APP_VERSION = "g2-v25";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
+  const APP_VERSION = "g2-v26";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
   const PUSH_DEFAULTS = { new: true, engines: ["M54B30"].concat(M57_VARIANTS), price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
   const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = expandGroups(p.engines); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

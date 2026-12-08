@@ -630,3 +630,19 @@ img { display: block; }
 .wz-nav .btn { min-height: 50px; padding: 12px 22px; font-size: 16px; }
 .wz-nav .btn-primary { flex: 1; max-width: 300px; margin-inline-start: auto; }
 @media (min-width: 700px) { .cks { grid-template-columns: 1fr 1fr 1fr; } }
+
+/* g2-v26 (08.12.2026): Fotos im Vollbild */
+.gallery img { cursor: zoom-in; }
+body.lb-open { overflow: hidden; }
+.lightbox { position: fixed; inset: 0; z-index: 200; background: #000; display: flex; flex-direction: column; animation: lbin .15s ease-out; }
+@keyframes lbin { from { opacity: 0; } to { opacity: 1; } }
+.lb-track { flex: 1; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; touch-action: pan-x pan-y; overscroll-behavior: contain; }
+.lb-track::-webkit-scrollbar { display: none; }
+.lb-track.zoomed { overflow-x: hidden; scroll-snap-type: none; }
+.lb-slide { flex: none; width: 100%; height: 100%; scroll-snap-align: center; display: grid; place-items: center; overflow: hidden; }
+.lb-slide img { width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transform-origin: center center; transition: transform .12s ease-out; }
+.lb-track.zoomed .lb-slide img { transition: none; }
+.lb-close { position: absolute; top: calc(env(safe-area-inset-top) + 10px); inset-inline-end: 12px; width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; font-size: 22px; display: grid; place-items: center; cursor: pointer; }
+.lb-count { position: absolute; top: calc(env(safe-area-inset-top) + 20px); inset-inline-start: 16px; color: #fff; font-size: 14px; background: rgba(0,0,0,.5); padding: 4px 10px; border-radius: 10px; }
+.lb-hint { position: absolute; bottom: calc(env(safe-area-inset-bottom) + 16px); left: 50%; transform: translateX(-50%); width: max-content; max-width: 92vw; text-align: center; color: #fff; font-size: 13px; background: rgba(0,0,0,.55); padding: 6px 12px; border-radius: 10px; transition: opacity .6s; pointer-events: none; }
+.lb-hint.gone { opacity: 0; }
