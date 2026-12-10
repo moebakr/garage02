@@ -148,8 +148,10 @@
   // ---------------- Daten-Index ----------------
   function buildIndex() {
     const d = st.data;
-    const idx = { car: {}, ratings: {}, labels: {}, carLabels: {}, comments: {}, events: {}, imp: {} };
+    const idx = { car: {}, ratings: {}, labels: {}, carLabels: {}, comments: {}, events: {}, imp: {}, special: {} };
     d.impressions = d.impressions || [];
+    d.special = d.special || [];
+    d.special.forEach(s => idx.special[s.car_id] = s);   // Reiter "Spezial": von Claude geprüfte Auswahl (migration_012)
     d.impressions.forEach(i => { (idx.imp[i.car_id] = idx.imp[i.car_id] || {})[i.user_id] = i; });
     d.cars.forEach(c => idx.car[c.id] = c);
     d.ratings.forEach(r => { (idx.ratings[r.car_id] = idx.ratings[r.car_id] || {})[r.user_id] = r; });
@@ -706,6 +708,7 @@
   function savedSegs() {
     const segs = [["mine", t("saved_mine")], ["family", t("saved_family")]];
     if (st.data.cars.some(c => c.potential)) segs.push(["potential", "💡 " + t("tab_potential")]);
+    if ((st.data.special || []).length) segs.push(["special", "✨ " + t("saved_special")]);
     if (isAdv()) segs.push(["playlists", "📂 " + t("tab_playlists")]);
     return segs;
   }
@@ -717,7 +720,21 @@
         .sort((a, b) => (a.archived || isGone(a) ? 1 : 0) - (b.archived || isGone(b) ? 1 : 0) || (b.first_seen || "").localeCompare(a.first_seen || ""));
     }
     if (seg === "potential") return cars.filter(c => c.potential).sort((a, b) => (b.first_seen || "").localeCompare(a.first_seen || ""));
+    if (seg === "special") {   // Reihenfolge = Rang aus der Prüfung; verkaufte/gelöschte ans Ende
+      return (st.data.special || []).slice().sort((a, b) => a.rank - b.rank).map(s => st.idx.car[s.car_id]).filter(Boolean)
+        .sort((a, b) => (isGone(a) ? 1 : 0) - (isGone(b) ? 1 : 0));
+    }
     return [];
+  }
+  // Kurzes KI-Urteil + offene Sache (Spezial), in der eigenen Sprache
+  function spText(s, k) { return (st.lang === "ar" && s[k + "_ar"]) || s[k] || ""; }
+  function spBoxHtml(c, full) {
+    const s = st.idx.special[c.id];
+    if (!s) return "";
+    const v = spText(s, "verdict"), td = spText(s, "todo");
+    const none = /^(nichts|لا شيء|لم يُذكر)/i.test(td);   // "Nichts offen/genannt" → grün, ohne "Offen:"
+    return `<div class="sp-box${full ? " full" : ""}">${full ? `<div class="sp-h">🤖 ${esc(t("sp_ai_head", { d: fmtDate(s.checked_at, true) }))}</div>` : ""}
+      <div class="sp-v">${full ? "" : "🤖 "}${esc(v)}</div>${td ? `<div class="sp-t${none ? " ok" : ""}">${none ? "✅ " + esc(td) : "🔧 " + esc(t("sp_todo")) + ": " + esc(td)}</div>` : ""}</div>`;
   }
   function renderSaved() {
     const segs = savedSegs();
@@ -735,7 +752,8 @@
     view.innerHTML = `<header class="top flow"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
         <div class="pl-head"><h2>♥ ${esc(t("tab_saved"))}</h2><p>${esc(t("saved_hint_" + st.savedSeg))}</p></div>
         ${savedSegHtml()}</header>
-      <main class="content"><div id="list">${cars.length ? cars.map(c => cardHtml(c).replace('<div class="tags">', who(c) + '<div class="tags">')).join("")
+      <main class="content">${st.savedSeg === "special" ? `<div class="sp-intro">${esc(t("sp_intro"))}</div>` : ""}<div id="list">${cars.length ? cars.map(c => st.savedSeg === "special" ? cardHtml(c).replace(/<\/article>$/, spBoxHtml(c) + "</article>")
+        : cardHtml(c).replace('<div class="tags">', who(c) + '<div class="tags">')).join("")
         : `<div class="empty-state">${esc(t("saved_empty_" + st.savedSeg))}</div>`}</div></main>`;
     bindSavedSeg(view);
     bindList(view, renderSaved);
@@ -1148,6 +1166,9 @@
     const favBy = othersFav(c.id).map(m => m.name);
     const recWhy = (x.rec_reasons || c.rec_reasons || (!c.listed ? (x.exclude_reasons || c.exclude_reasons) : null) || []);
     const lsrc = x.label_src || {};
+    const sp = st.idx.special[c.id];
+    // Spezial-Autos: arabische KI-Übersetzung liegt schon vor → auf Arabisch gleich anzeigen
+    if (!st.detail.tr && sp && sp.desc_ar && st.lang === "ar") st.detail.tr = { on: true, busy: false, text: sp.desc_ar, ai: true };
     const tr = st.detail.tr;
     const rateBtns = adv ? [5, 4, 3, 2, 1].map(r => `<button class="rate-btn${myR === r ? " on" : ""}" data-rate="${r}" style="${myR === r ? "color:" + RATING_COLOR[r] : ""}"><i style="background:${RATING_COLOR[r]}"></i>${esc(t("r" + r))}</button>`).join("")
       : SIMPLE_RATE.map(([v, ic, k]) => { const on = simpleOf(myR) === v; return `<button class="rate-big${on ? " on" : ""}" data-rate="${v}" data-on="${on ? 1 : 0}" style="${on ? "border-color:" + RATING_COLOR[v] : ""}"><span>${ic}</span>${esc(t(k))}</button>`; }).join("");
@@ -1171,6 +1192,7 @@
         ${favBy.length ? `<div class="fav-by">♥ ${esc(t("fav_by", { n: favBy.join(", ") }))}</div>` : ""}
         ${sameCarHtml(c)}
         ${c.potential ? `<div class="pot-badge">💡 ${esc(t("pot_badge"))}</div>` : ""}
+        ${spBoxHtml(c, true)}
         ${!c.potential && !c.eligible && !c.manual && recWhy.length ? `<div class="excluded">${esc(t(c.listed ? "why_not_rec" : "excluded"))}: ${esc(recWhy.map(recText).join(st.lang === "ar" ? "، " : ", "))}</div>` : ""}
         ${c.expected_price ? `<div class="market"><div><small>${esc(t("market_value"))}</small><b class="num">≈ ${esc(fmtPrice(c.expected_price))}</b></div>
           <div>${dealHtml(c, true)}</div>${adv ? `<div><small>${esc(t("offer_score"))}</small><b class="num">${esc(c.offer_score ?? "–")}</b></div>` : ""}</div>` : ""}
@@ -1188,10 +1210,11 @@
         ${adv && (canWrite() || myLabels.length) ? `<button class="btn btn-block pl-btn" id="plbtn">📂 ${esc(myLabels.length ? t("pl_in", { n: myLabels.length }) : t("pl_add"))}</button>` : ""}
 
         <section class="box"><h3>${esc(t("description"))}
-            ${x.description ? `<button class="linkbtn trbtn" id="trbtn">🌐 ${esc(tr && tr.on ? t("tr_orig") : t("tr_btn"))}</button>` : ""}</h3>
-          ${x.description == null ? `<div class="desc" style="color:var(--muted)">…</div>` :
-            `${tr && tr.on ? `<div class="desc tr" dir="auto" id="desc">${tr.busy ? esc(t("translating")) : tr.text ? esc(tr.text) : esc(t("tr_failed"))}</div>
-              <div class="tr-note">${esc(t("tr_note"))}</div>`
+            ${x.description ? `<button class="linkbtn trbtn" id="trbtn">🌐 ${esc(tr && tr.on ? t("tr_orig") : t("tr_btn"))}</button>` : ""}
+            ${sp && sp.desc_ar && st.lang !== "ar" && !(tr && tr.on) ? `<button class="linkbtn trbtn" id="arbtn">🤖 ${esc(t("sp_ar_btn"))}</button>` : ""}</h3>
+          ${x.description == null && !(tr && tr.ai) ? `<div class="desc" style="color:var(--muted)">…</div>` :
+            `${tr && tr.on ? `<div class="desc tr" dir="${tr.ai ? "rtl" : "auto"}" id="desc">${tr.busy ? esc(t("translating")) : tr.text ? esc(tr.text) : esc(t("tr_failed"))}</div>
+              <div class="tr-note">${esc(t(tr.ai ? "sp_tr_note" : "tr_note"))}</div>`
             : `<div class="desc${st.detail.descOpen ? "" : " clamp"}" id="desc">${highlight(x.description || "–")}</div>
              <button class="linkbtn" id="dmore" hidden>${esc(st.detail.descOpen ? t("show_less") : t("show_more"))}</button>`}`}
         </section>
@@ -1258,11 +1281,14 @@
       const id = c.id;
       if (tr && tr.on) { st.detail.tr.on = false; drawDetail(true); return; }
       if (tr && tr.text) { st.detail.tr.on = true; drawDetail(true); return; }
+      if (sp && sp.desc_ar && st.lang === "ar") { st.detail.tr = { on: true, busy: false, text: sp.desc_ar, ai: true }; drawDetail(true); return; }
       st.detail.tr = { on: true, busy: true, text: "" }; drawDetail(true);
       let text = "";
       try { text = await translateDesc(x.description); } catch (e) { text = ""; }
       if (st.detail && st.detail.id === id) { st.detail.tr = { on: true, busy: false, text }; drawDetail(true); }
     };
+    const arb = el.querySelector("#arbtn");   // Spezial: arabische KI-Übersetzung auch auf Deutsch ansehen
+    if (arb) arb.onclick = () => { st.detail.tr = { on: true, busy: false, text: sp.desc_ar, ai: true }; drawDetail(true); };
     // Beschreibung nur kürzen (mit Verlauf + "Mehr anzeigen"), wenn sie wirklich länger als die Box ist
     const dm = el.querySelector("#dmore"), desc = el.querySelector("#desc");
     if (dm && desc) {
@@ -1969,7 +1995,7 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
-  const APP_VERSION = "g2-v26";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
+  const APP_VERSION = "g2-v27";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
   const PUSH_DEFAULTS = { new: true, engines: ["M54B30"].concat(M57_VARIANTS), price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
   const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = expandGroups(p.engines); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);

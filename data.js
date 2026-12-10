@@ -73,7 +73,7 @@
     }
 
     S.loadAll = async () => {
-      const [cars, ratings, labels, carLabels, comments, events, runs, impressions, dupMarks, settingsRows] = await Promise.all([
+      const [cars, ratings, labels, carLabels, comments, events, runs, impressions, dupMarks, settingsRows, special] = await Promise.all([
         loadCars(),
         all("ratings", "car_id,user_id,rating,updated_at"),
         all("labels", "*", { order: "created_at", asc: true }),
@@ -84,10 +84,11 @@
         all("impressions", "car_id,user_id,value,at").catch(() => []),
         all("dup_marks", "car_id,dup_id,created_by,created_at").catch(() => []),   // kommt mit migration_004
         all("settings", "key,value,updated_at,updated_by").catch(() => []),        // kommt mit migration_005
+        all("special", "*", { order: "rank", asc: true }).catch(() => []),          // Gemerkt → Spezial (migration_012)
       ]);
       const settings = {};
       settingsRows.forEach(r => settings[r.key] = r);
-      const res = { cars, ratings, labels, carLabels, comments, events, runs, impressions, dupMarks, settings };
+      const res = { cars, ratings, labels, carLabels, comments, events, runs, impressions, dupMarks, settings, special };
       lsSet("garage02-cache", { at: Date.now(), res: Object.assign({}, res, { cars: [] }), me: S.me, members: S.members });
       return res;
     };
@@ -229,7 +230,7 @@
         today: { day_new: 4, day_new_eligible: 2, day_checked: 120, day_deleted: 3 } } } };
       if (st.profile) settings.search = st.profile;
       return { cars, ratings: st.ratings, impressions: st.impressions, dupMarks: st.dupMarks, labels: st.labels.slice(), carLabels: st.carLabels, comments: st.comments, events,
-        runs: [{ finished_at: base.exported_at, stats: {} }], settings };
+        runs: [{ finished_at: base.exported_at, stats: {} }], settings, special: base.special || [] };
     };
     S.cached = () => null;
     S.loadCarDetail = async (id) => {
