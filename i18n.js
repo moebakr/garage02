@@ -913,7 +913,7 @@ Object.assign(window.I18N.ar, {
 // g2-v27 (10.12.2026): Gemerkt → Spezial (von Claude geprüfte Auswahl, migration_012)
 Object.assign(window.I18N.de, {
   saved_special: "Spezial",
-  saved_hint_special: "Von Claude einzeln geprüft: 3er BMW mit M54 oder M43, bis 150 km, TÜV gültig, höchstens eine offene Sache.",
+  saved_hint_special: "Von Claude einzeln geprüft: 3er BMW mit empfohlenem Motor (M54, M57, M43, M52TU, M47) bis 150 km, M54/M43 bis 200 km, TÜV gültig, höchstens eine offene Sache.",
   saved_empty_special: "Noch keine geprüften Autos.",
   sp_intro: "Jedes Inserat wurde gelesen und die Fotos angesehen. Unter jedem Auto: kurzes Urteil und was noch zu tun ist. Die Beschreibung gibt es zusätzlich auf Arabisch (KI-Übersetzung).",
   sp_ai_head: "KI-Prüfung (Claude, {d})",
@@ -923,11 +923,21 @@ Object.assign(window.I18N.de, {
 });
 Object.assign(window.I18N.ar, {
   saved_special: "خاص",
-  saved_hint_special: "فحصها Claude واحدة واحدة: BMW الفئة 3 بمحرك M54 أو M43، حتى 150 كم، فحص فني ساري، وشيء واحد مفتوح على الأكثر.",
+  saved_hint_special: "فحصها Claude واحدة واحدة: BMW الفئة 3 بمحرك موصى به (M54، M57، M43، M52TU، M47) حتى 150 كم، وM54/M43 حتى 200 كم، فحص فني ساري، وشيء واحد مفتوح على الأكثر.",
   saved_empty_special: "لا توجد سيارات مفحوصة بعد.",
   sp_intro: "تمت قراءة كل إعلان ومشاهدة الصور. تحت كل سيارة: حكم قصير وما الذي يجب إصلاحه. الوصف متوفر أيضاً بالعربية (ترجمة بالذكاء الاصطناعي).",
   sp_ai_head: "فحص بالذكاء الاصطناعي (Claude، {d})",
   sp_todo: "مفتوح",
   sp_ar_btn: "عربي (ذكاء اصطناعي)",
   sp_tr_note: "ترجمة بالذكاء الاصطناعي (Claude) مع مراعاة مصطلحات السيارات. أُزيلت أرقام الهواتف وبيانات النموذج من الموقع.",
+});
+
+// g2-v29 (10.12.2026): Spezial mit Filter und Sortierung, Desktop-Ansicht
+Object.assign(window.I18N.de, {
+  sort2_rank: "Claudes Reihenfolge", sort2_rank_x: "beste Wahl oben (Rang aus der Prüfung)",
+  sp_none: "Kein Spezial-Auto passt zu diesen Filtern.", sp_rank: "Platz {n} in Claudes Reihenfolge",
+});
+Object.assign(window.I18N.ar, {
+  sort2_rank: "ترتيب Claude", sort2_rank_x: "الأفضل في الأعلى (حسب نتيجة الفحص)",
+  sp_none: "لا توجد سيارة خاصة تطابق هذه الفلاتر.", sp_rank: "المرتبة {n} في ترتيب Claude",
 });

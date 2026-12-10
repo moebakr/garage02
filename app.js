@@ -98,11 +98,17 @@
     starSort: SORTS_OK(localStorage.getItem("g2-starsort")) || "price_asc",
     starQ: Object.assign({ price: 0, dist: 300, free: 0 }, jget("g2-starq", {})),
     savedSeg: localStorage.getItem("g2-savedseg") || "mine",
+    spSort: localStorage.getItem("g2-spsort") || "rank", spf: null,   // Spezial: eigene Sortierung und eigene Filter
     listN: 40, q: "", sf: null, prefs: {},
     feedAll: localStorage.getItem("g2-feedall") === "1",
     detail: null, lastVisit: null, listScroll: {},
   };
   function SORTS_OK(k) { return ["new", "price_asc", "price_desc", "km", "dist", "year", "tuv", "deal"].includes(k) ? k : null; }
+  // Desktop (g2-v29): ab 1024 px Seitenleiste statt Reiterleiste, Karten im Raster, Detail zweispaltig, Fenster mittig;
+  // ab 1280 px stehen die Filter fest links neben der Liste (Suchen, Spezial). Darunter bleibt alles wie auf dem iPhone.
+  const DESK_MQ = window.matchMedia("(min-width: 1024px)"), PANEL_MQ = window.matchMedia("(min-width: 1280px)");
+  const isDesk = () => DESK_MQ.matches;
+  const hasPanel = () => PANEL_MQ.matches;
 
   // ---------------- Helfer ----------------
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -353,7 +359,7 @@
     const unread = feedItems().filter(i => st.lastVisit && i.at > st.lastVisit).length;
     const nFav = Object.keys(favMap()).filter(id => st.idx.car[id]).length;
     $app.innerHTML = `<div id="view"></div>
-      <nav class="tabbar">${tabs.map(([k, ic, lab]) => `<button data-tab="${k}" class="${st.tab === k ? "on" : ""}">${ic}<span>${esc(lab)}</span>${k === "feed" && unread ? `<span class="badge">${unread > 99 ? "99+" : unread}</span>`
+      <nav class="tabbar"><div class="nav-brand">GARAGE<span>/</span>02</div>${tabs.map(([k, ic, lab]) => `<button data-tab="${k}" class="${st.tab === k ? "on" : ""}">${ic}<span>${esc(lab)}</span>${k === "feed" && unread ? `<span class="badge">${unread > 99 ? "99+" : unread}</span>`
         : k === "saved" && nFav ? `<span class="badge soft">${nFav}</span>` : ""}</button>`).join("")}</nav>`;
     // Immer sichtbarer Knopf zum Link-Einfügen (nur wer schreiben darf)
     if (canWrite() && ["search", "saved", "feed"].includes(st.tab)) {
@@ -509,15 +515,18 @@
   }
   const distLimit = (f) => f.dist === 0 ? (f.distFree || 0) : f.dist;
   // o: { priceMax, dist } überschreiben die Schnellwahl (Sterne haben eigene), q = Suchtext
+  // o.loose (Spezial): nur die gewählten Filter anwenden – handverlesene Autos nicht wegen Status/Ausblenden verstecken
   function matchSF(c, f, o = {}) {
-    if (c.potential) return false;
-    if (!o.anyState && (c.archived || isGone(c))) return false;
-    if (c.dup_of && st.idx.car[c.dup_of]) return false;
-    if (!(c.listed || c.eligible || c.manual)) return false;
+    if (!o.loose) {
+      if (c.potential) return false;
+      if (!o.anyState && (c.archived || isGone(c))) return false;
+      if (c.dup_of && st.idx.car[c.dup_of]) return false;
+      if (!(c.listed || c.eligible || c.manual)) return false;
+      if (!f.severe && c.severe) return false;
+      if (isHidden(c.id)) return false;
+      if (!f.showNo && canWrite() && myRating(c.id) === 1) return false;
+    }
     if (f.recOnly && !c.eligible && !c.manual) return false;
-    if (!f.severe && c.severe) return false;
-    if (isHidden(c.id)) return false;
-    if (!f.showNo && canWrite() && myRating(c.id) === 1) return false;
     if (f.makes.length && !f.makes.includes(makeOf(c))) return false;
     if (f.engines.length && !f.engines.includes(engKey(c))) return false;
     if (f.models.length && !f.models.includes(modelOf(c))) return false;
@@ -543,9 +552,12 @@
     return true;
   }
   const SORTS = ["new", "price_asc", "price_desc", "km", "dist", "year", "tuv", "deal"];
+  const SP_SORTS = ["rank"].concat(SORTS);   // Spezial: zusätzlich Claudes Reihenfolge (Rang aus der Prüfung)
+  const spRank = (c) => { const s = st.idx.special && st.idx.special[c.id]; return s && s.rank != null ? s.rank : 1e9; };
   function sortBy(list, key) {
     const n = (v, d) => (v == null ? d : v);
     const f = {
+      rank: (a, b) => spRank(a) - spRank(b),
       new: (a, b) => (b.first_seen || "").localeCompare(a.first_seen || ""),
       price_asc: (a, b) => n(a.price_eur, 1e9) - n(b.price_eur, 1e9),
       price_desc: (a, b) => n(b.price_eur, -1) - n(a.price_eur, -1),
@@ -579,8 +591,34 @@
     if (f.showNo) out.push(["showNo", t("fc_show_no")]);
     return out;
   }
+  // Spezial hat keine Schnellwahl darüber → Preis und Umkreis auch als Chips
+  function spChips(f) {
+    const out = [];
+    if (f.priceMax) out.push(["priceMax", t("qb_price", { n: fmtNum(f.priceMax) })]);
+    if (distLimit(f)) out.push(["dist", `≤ ${distLimit(f)} km`]);
+    if (f.recOnly) out.push(["recOnly", t("sf_rec_only")]);
+    return out.concat(sfChips(f).filter(([k]) => !["severe", "showNo", "recOnly"].includes(k)));
+  }
+  const SP_DEFAULT = { recOnly: false, dist: 0, distFree: 0, severe: true, showNo: true };
+  function spClear(f, k) {
+    if (k === "*") return normSF(SP_DEFAULT);
+    if (k === "recOnly") { f.recOnly = false; return f; }
+    return clearSF(f, k);
+  }
+  // Filter-Kontexte: dasselbe Filter-Fenster für "Suchen" (st.sf) und "Spezial" (st.spf, nur die Spezial-Autos)
+  const SEARCH_CTX = {
+    get: () => st.sf, set: (f) => { st.sf = normSF(f); saveSF(); },
+    cars: () => st.data.cars, match: (c, f) => matchSF(c, f, { q: st.q }),
+    reset: (f) => normSF({ dist: f.dist, distFree: f.distFree }),
+  };
+  const SPECIAL_CTX = {
+    sp: true, get: () => st.spf, set: (f) => { st.spf = normSF(f); localStorage.setItem("g2-spf", JSON.stringify(st.spf)); },
+    cars: () => savedCars("special"), match: (c, f) => matchSF(c, f, { loose: true }),
+    reset: () => normSF(SP_DEFAULT),
+  };
   function clearSF(f, k) {
     if (k === "*") { const keep = { priceMax: f.priceMax, dist: f.dist, distFree: f.distFree }; return normSF(keep); }
+    if (k === "dist") { f.dist = 0; f.distFree = 0; return f; }
     if (k === "year") { f.yearMin = 0; f.yearMax = 0; return f; }
     f[k] = Array.isArray(SF_DEFAULT[k]) ? [] : SF_DEFAULT[k];
     return f;
@@ -629,45 +667,68 @@
     };
   }
   const sortLabel = (k) => t("sort2_" + k);
-  function openSort(cur, onPick) {
-    sheet(`<h2>↕ ${esc(t("sort_title"))}</h2><div class="sort-list">${SORTS.map(k => `<button class="sort-opt${k === cur ? " on" : ""}" data-s="${k}">
+  function openSort(cur, onPick, list) {
+    sheet(`<h2>↕ ${esc(t("sort_title"))}</h2><div class="sort-list">${(list || SORTS).map(k => `<button class="sort-opt${k === cur ? " on" : ""}" data-s="${k}">
       <span class="rb">${k === cur ? "●" : "○"}</span><span>${esc(sortLabel(k))}<small>${esc(t("sort2_" + k + "_x"))}</small></span></button>`).join("")}</div>`, (el, close) => {
       el.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { close(); onPick(b.dataset.s); });
     });
   }
-  function toolbarHtml(n, sortKey, withFilter) {
-    const nf = withFilter ? sfChips(st.sf).length : 0;
+  // nf: Anzahl aktiver Filter (Zahl am Knopf), null = ohne Filter-Knopf
+  function toolbarHtml(n, sortKey, withFilter, nfOverride) {
+    const nf = !withFilter ? 0 : nfOverride != null ? nfOverride : sfChips(st.sf).length;
     return `<div class="toolbar">
       ${withFilter ? `<button class="tb-btn${nf ? " on" : ""}" id="tb-filter">${ICON.filter}<span>${esc(t("filters"))}</span>${nf ? `<b class="badge">${nf}</b>` : ""}</button>` : ""}
       <button class="tb-btn" id="tb-sort">↕ <span>${esc(sortLabel(sortKey))}</span></button>
       <span class="tb-n num">${esc(t("cars_count", { n }))}</span></div>`;
+  }
+  // Desktop ab 1280 px: Filter fest links (ändern wirkt sofort), rechts die Liste. Sonst nur die Liste.
+  function splitHtml(withPanel) {
+    return withPanel ? `<div class="dsplit"><aside class="fpanel" id="fpanel" aria-label="${esc(t("filters"))}"></aside><div class="dmain" id="dmain"></div></div>` : `<div id="dmain"></div>`;
   }
 
   // ---------- Reiter "Suchen" ----------
   function searchList() {
     return sortBy(st.data.cars.filter(c => matchSF(c, st.sf, { q: st.q })), st.sort2);
   }
+  // Ganze Seite neu (Filter-Leiste links behält ihre Scroll-Position)
   function renderSearch() {
     const view = document.getElementById("view");
+    const old = document.getElementById("fpanel"), py = old ? old.scrollTop : 0;
+    const panel = hasPanel();
+    view.innerHTML = splitHtml(panel);
+    drawSearchMain(view, panel);
+    if (panel) {
+      const p = view.querySelector("#fpanel");
+      filterForm(p, SEARCH_CTX, { live: true, onChange: () => { st.listN = 40; drawSearchMain(view, true); } });
+      p.scrollTop = py;
+    }
+  }
+  function drawSearchMain(view, panel) {
+    const main = view.querySelector("#dmain");
     const f = st.sf;
     const cars = searchList();
     const chips = sfChips(f);
-    view.innerHTML = `<header class="top flow"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
+    main.innerHTML = `<header class="top flow"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
         <div class="searchbar"><input class="input" id="q" type="search" placeholder="${esc(t("search2"))}" value="${esc(st.q)}"></div>
         ${quickHtml("price", f.priceMax)}${quickHtml("dist", f.dist, f.distFree)}
         ${chips.length ? `<div class="fchips">${chips.map(([k, l]) => `<button class="fchip" data-clear="${k}">${esc(l)} <b>×</b></button>`).join("")}
           ${chips.length > 1 ? `<button class="fchip clear" data-clear="*">${esc(t("clear_all"))}</button>` : ""}</div>` : ""}
       </header>
-      ${toolbarHtml(cars.length, st.sort2, true)}
+      ${toolbarHtml(cars.length, st.sort2, !panel)}
       <main class="content">${S.mode === "demo" ? `<div class="demo-banner">${esc(t("demo_mode"))} · ${esc(me().name)}</div>` : ""}
         <div id="list">${listHtml(cars, "no_cars")}</div></main>`;
-    const q = view.querySelector("#q");
-    q.oninput = () => { st.q = q.value; st.listN = 40; const l = searchList(); view.querySelector("#list").innerHTML = listHtml(l, "no_cars"); view.querySelector(".tb-n").textContent = t("cars_count", { n: l.length }); };
-    bindQuick(view, (k) => st.sf[k], (k, v) => { if (k === "price") st.sf.priceMax = v; else if (k === "dist") st.sf.dist = v; else st.sf[k] = v; saveSF(); }, renderSearch);
-    view.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => { st.sf = clearSF(st.sf, b.dataset.clear); saveSF(); st.listN = 40; renderSearch(); });
-    view.querySelector("#tb-filter").onclick = () => openFilters2(renderSearch);
-    view.querySelector("#tb-sort").onclick = () => openSort(st.sort2, (k) => { st.sort2 = k; localStorage.setItem("g2-sort3", k); st.listN = 40; renderSearch(); window.scrollTo(0, 0); });
-    bindList(view, renderSearch);
+    const q = main.querySelector("#q");
+    let qt = null;
+    q.oninput = () => {
+      st.q = q.value; st.listN = 40; const l = searchList(); main.querySelector("#list").innerHTML = listHtml(l, "no_cars"); main.querySelector(".tb-n").textContent = t("cars_count", { n: l.length });
+      const p = view.querySelector("#fpanel");   // Zahlen in der Filter-Leiste nach dem Tippen nachziehen
+      if (p && p._redraw) { clearTimeout(qt); qt = setTimeout(p._redraw, 300); }
+    };
+    bindQuick(main, (k) => st.sf[k], (k, v) => { if (k === "price") st.sf.priceMax = v; else if (k === "dist") st.sf.dist = v; else st.sf[k] = v; saveSF(); }, renderSearch);
+    main.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => { st.sf = clearSF(st.sf, b.dataset.clear); saveSF(); st.listN = 40; renderSearch(); });
+    const fb = main.querySelector("#tb-filter"); if (fb) fb.onclick = () => openFilters2(renderSearch);
+    main.querySelector("#tb-sort").onclick = () => openSort(st.sort2, (k) => { st.sort2 = k; localStorage.setItem("g2-sort3", k); st.listN = 40; drawSearchMain(view, panel); window.scrollTo(0, 0); });
+    bindList(main, () => drawSearchMain(view, panel));
   }
 
   // ---------- Reiter "Sterne" ----------
@@ -736,10 +797,53 @@
     return `<div class="sp-box${full ? " full" : ""}">${full ? `<div class="sp-h">🤖 ${esc(t("sp_ai_head", { d: fmtDate(s.checked_at, true) }))}</div>` : ""}
       <div class="sp-v">${full ? "" : "🤖 "}${esc(v)}</div>${td ? `<div class="sp-t${none ? " ok" : ""}">${none ? "✅ " + esc(td) : "🔧 " + esc(t("sp_todo")) + ": " + esc(td)}</div>` : ""}</div>`;
   }
+  // ---------- Gemerkt → Spezial: eigene Filter (st.spf) und Sortierung (st.spSort, Standard = Claudes Rang) ----------
+  function spList() {
+    const cars = savedCars("special").filter(c => matchSF(c, st.spf, { loose: true }));
+    return sortBy(cars, st.spSort).sort((a, b) => (isGone(a) ? 1 : 0) - (isGone(b) ? 1 : 0));   // verkaufte ans Ende
+  }
+  function spCardHtml(c) {
+    const s = st.idx.special[c.id];
+    return cardHtml(c).replace('<div class="raters">', s && s.rank ? `<div class="rank" title="${esc(t("sp_rank", { n: s.rank }))}" aria-label="${esc(t("sp_rank", { n: s.rank }))}">${esc(s.rank)}</div><div class="raters">` : '<div class="raters">')
+      .replace(/<\/article>$/, spBoxHtml(c) + "</article>");
+  }
+  function renderSpecial() {
+    const view = document.getElementById("view");
+    const old = document.getElementById("fpanel"), py = old ? old.scrollTop : 0;
+    const panel = hasPanel();
+    view.innerHTML = splitHtml(panel);
+    drawSpecialMain(view, panel);
+    if (panel) {
+      const p = view.querySelector("#fpanel");
+      filterForm(p, SPECIAL_CTX, { live: true, onChange: () => drawSpecialMain(view, true) });
+      p.scrollTop = py;
+    }
+  }
+  function drawSpecialMain(view, panel) {
+    const main = view.querySelector("#dmain");
+    const cars = spList();
+    const chips = spChips(st.spf);
+    main.innerHTML = `<header class="top flow"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
+        <div class="pl-head"><h2>♥ ${esc(t("tab_saved"))}</h2><p>${esc(t("saved_hint_special"))}</p></div>
+        ${savedSegHtml()}
+        ${chips.length ? `<div class="fchips">${chips.map(([k, l]) => `<button class="fchip" data-clear="${k}">${esc(l)} <b>×</b></button>`).join("")}
+          ${chips.length > 1 ? `<button class="fchip clear" data-clear="*">${esc(t("clear_all"))}</button>` : ""}</div>` : ""}</header>
+      ${toolbarHtml(cars.length, st.spSort, !panel, chips.length)}
+      <main class="content"><div class="sp-intro">${esc(t("sp_intro"))}</div>
+        <div id="list">${cars.length ? cars.map(spCardHtml).join("") : `<div class="empty-state">${esc(t("sp_none"))}${chips.length ? `<br><button class="btn btn-sm" id="sp-reset" style="margin-top:12px">${esc(t("clear_all"))}</button>` : ""}</div>`}</div></main>`;
+    bindSavedSeg(main);
+    const reset = (k) => { SPECIAL_CTX.set(spClear(st.spf, k)); renderSpecial(); };
+    main.querySelectorAll("[data-clear]").forEach(b => b.onclick = () => reset(b.dataset.clear));
+    const rb = main.querySelector("#sp-reset"); if (rb) rb.onclick = () => reset("*");
+    const fb = main.querySelector("#tb-filter"); if (fb) fb.onclick = () => openFilters2(renderSpecial, SPECIAL_CTX);
+    main.querySelector("#tb-sort").onclick = () => openSort(st.spSort, (k) => { st.spSort = k; localStorage.setItem("g2-spsort", k); drawSpecialMain(view, panel); window.scrollTo(0, 0); }, SP_SORTS);
+    bindList(main, () => drawSpecialMain(view, panel));
+  }
   function renderSaved() {
     const segs = savedSegs();
     if (!segs.some(s => s[0] === st.savedSeg)) st.savedSeg = "mine";
     if (st.savedSeg === "playlists") return renderPlaylists(true);
+    if (st.savedSeg === "special") return renderSpecial();
     const view = document.getElementById("view");
     const cars = savedCars(st.savedSeg);
     const nameOf = (uid) => (S.members.find(m => m.user_id === uid) || {}).name || "";
@@ -752,8 +856,7 @@
     view.innerHTML = `<header class="top flow"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
         <div class="pl-head"><h2>♥ ${esc(t("tab_saved"))}</h2><p>${esc(t("saved_hint_" + st.savedSeg))}</p></div>
         ${savedSegHtml()}</header>
-      <main class="content">${st.savedSeg === "special" ? `<div class="sp-intro">${esc(t("sp_intro"))}</div>` : ""}<div id="list">${cars.length ? cars.map(c => st.savedSeg === "special" ? cardHtml(c).replace(/<\/article>$/, spBoxHtml(c) + "</article>")
-        : cardHtml(c).replace('<div class="tags">', who(c) + '<div class="tags">')).join("")
+      <main class="content"><div id="list">${cars.length ? cars.map(c => cardHtml(c).replace('<div class="tags">', who(c) + '<div class="tags">')).join("")
         : `<div class="empty-state">${esc(t("saved_empty_" + st.savedSeg))}</div>`}</div></main>`;
     bindSavedSeg(view);
     bindList(view, renderSaved);
@@ -766,13 +869,20 @@
   }
 
   // ---------- Filter-Fenster 2.0: Häkchen-Listen, Anzahl an jeder Option, unten "123 Autos anzeigen" ----------
-  function openFilters2(after) {
-    const f = normSF(JSON.parse(JSON.stringify(st.sf)));
-    const qo = { q: st.q };
-    const count = () => st.data.cars.filter(c => matchSF(c, f, qo)).length;
+  // ctx = SEARCH_CTX (Reiter Suchen) oder SPECIAL_CTX (Gemerkt → Spezial)
+  function openFilters2(after, ctx) {
+    ctx = ctx || SEARCH_CTX;
+    sheet("", (el, close) => filterForm(el, ctx, { onApply: () => { st.listN = 40; close(); (after || render)(); window.scrollTo(0, 0); } }));
+  }
+  // opt.live (Desktop-Leiste): jede Änderung gilt sofort → opt.onChange(); sonst Entwurf + "123 Autos anzeigen" → opt.onApply()
+  function filterForm(el, ctx, opt) {
+    const live = !!opt.live, sp = !!ctx.sp;
+    const f = normSF(JSON.parse(JSON.stringify(ctx.get())));
+    const cars = () => ctx.cars();
+    const count = () => cars().filter(c => ctx.match(c, f)).length;
     const countBy = (key, fn, extra) => {
       const ff = Object.assign({}, f, { [key]: Array.isArray(f[key]) ? [] : SF_DEFAULT[key] }, extra || {}), n = {};
-      st.data.cars.forEach(c => { if (matchSF(c, ff, qo)) { const k = fn(c); n[k] = (n[k] || 0) + 1; } });
+      cars().forEach(c => { if (ctx.match(c, ff)) { const k = fn(c); n[k] = (n[k] || 0) + 1; } });
       return n;
     };
     const check = (key, v, label, sub, n, col) => {
@@ -784,18 +894,21 @@
     const seg = (key, opts) => `<div class="seg" data-k="${key}">${opts.map(([v, l]) => `<button data-v="${esc(v)}" class="${String(f[key]) === String(v) ? "on" : ""}">${esc(l)}</button>`).join("")}</div>`;
     const num = (key, ph) => `<input class="input num-in" inputmode="numeric" data-num="${key}" value="${f[key] || ""}" placeholder="${esc(ph)}">`;
     const sw = (key, label, hint) => `<div class="toggle-row"><span>${esc(label)}${hint ? `<small>${esc(hint)}</small>` : ""}</span><button class="switch${f[key] ? " on" : ""}" data-sw="${key}"></button></div>`;
-    sheet("", (el, close) => {
+    {
       const draw = () => {
         const nMk = countBy("makes", makeOf), nEng = countBy("engines", engKey), nMod = countBy("models", modelOf), nBody = countBy("bodies", bodyClass);
         const mks = f.makes.length ? f.makes : MAKES.filter(m => nMk[m]);
         const engBlock = (mk) => {
-          const keys = engOfMake(mk, f.recOnly ? true : null).filter(k => nEng[k] || f.engines.includes(k) || engRec(k));
+          // Spezial: nur Motoren, die in der Auswahl vorkommen (keine leeren Kästchen)
+          const keys = engOfMake(mk, f.recOnly ? true : null).filter(k => nEng[k] || f.engines.includes(k) || (!sp && engRec(k)));
           if (!keys.length) return "";
           return `${mks.length > 1 ? `<div class="fsub">${esc(makeName(mk))}</div>` : ""}<div class="cks">${keys.map(k => check("engines", k, engName(k), engSub(k) + (engRec(k) ? "" : " · " + t("not_rec")), nEng[k], engColor(k))).join("")}</div>`;
         };
         const models = Object.keys(MODEL_INFO).filter(m => (nMod[m] || f.models.includes(m)) && (!f.makes.length || f.makes.includes(MODEL_INFO[m].fam)));
-        el.innerHTML = `<div class="grab"></div><h2>${esc(t("filters"))}</h2>
-          <p class="sheet-hint">${esc(t("sf_hint"))}</p>
+        const n = count();
+        el.innerHTML = `${live ? `<div class="fp-head"><h2>${esc(t("filters"))}</h2><button class="linkbtn" id="fr">${esc(t("reset"))}</button></div>
+            <div class="fp-n num">${esc(t("cars_count", { n }))}</div>`
+          : `<div class="grab"></div><h2>${esc(t("filters"))}</h2><p class="sheet-hint">${esc(t("sf_hint"))}</p>`}
           <div class="fsec"><div class="fl">${esc(t("f_make"))}</div><div class="cks">${allBtn("makes")}${MAKES.filter(m => nMk[m] || f.makes.includes(m)).map(m => check("makes", m, makeName(m), "", nMk[m])).join("")}</div></div>
           <div class="fsec" id="fs-engines"><div class="fl">${esc(t("f_engine"))}</div>
             ${sw("recOnly", t("sf_rec_only"), t("sf_rec_only_x"))}
@@ -811,11 +924,12 @@
           <div class="fsec"><div class="fl">${esc(t("f_body"))}</div><div class="cks">${allBtn("bodies")}${["limo", "touring", "coupe", "cabrio", "compact"].filter(b => nBody[b] || f.bodies.includes(b)).map(b => check("bodies", b, t("body_" + b), "", nBody[b])).join("")}</div></div>
           <div class="fsec"><div class="fl">${esc(t("f_fuel"))}</div>${seg("fuel", [["any", t("sf_any")], ["benzin", t("sf_fuel_benzin")], ["diesel", t("sf_fuel_diesel")]])}</div>
           <div class="fsec"><div class="fl">${esc(t("sf_state"))}</div>
-            ${sw("clean", t("sf_clean"), t("sf_clean_x"))}${sw("severe", t("show_severe"))}${canWrite() ? sw("showNo", t("show_no")) : ""}</div>
+            ${sw("clean", t("sf_clean"), t("sf_clean_x"))}${sp ? "" : sw("severe", t("show_severe"))}${canWrite() && !sp ? sw("showNo", t("show_no")) : ""}</div>
           <div class="fsec"><div class="fl">${esc(t("f_seller"))}</div>${seg("seller", [["all", t("all")], ["privat", t("seller_privat")], ["haendler", t("seller_haendler")]])}</div>
           <div class="fsec"><div class="fl">${esc(t("source"))}</div>${seg("source", [["all", t("all")], ["kleinanzeigen", "Kleinanz."], ["mobile.de", "mobile"], ["autoscout24", "Scout24"]])}</div>
-          <div class="d-actions sticky"><button class="btn" id="fr">${esc(t("reset"))}</button><button class="btn btn-primary" id="fa">${esc(t("show_n", { n: count() }))}</button></div>`;
-        const redraw = () => { const y = el.scrollTop; draw(); el.scrollTop = y; };
+          ${live ? "" : `<div class="d-actions sticky"><button class="btn" id="fr">${esc(t("reset"))}</button><button class="btn btn-primary" id="fa">${esc(t("show_n", { n }))}</button></div>`}`;
+        // live: sofort übernehmen und die Liste daneben neu zeichnen; die Leiste selbst behält ihre Scroll-Position
+        const redraw = () => { if (live) { ctx.set(f); opt.onChange(); } const y = el.scrollTop; draw(); el.scrollTop = y; };
         el.querySelectorAll("[data-ck]").forEach(b => b.onclick = () => {
           const k = b.dataset.ck, v = b.dataset.v;
           f[k] = f[k].includes(v) ? f[k].filter(x => x !== v) : f[k].concat([v]);
@@ -832,11 +946,13 @@
           redraw();
         });
         el.querySelectorAll("[data-num]").forEach(i => i.onchange = () => { f[i.dataset.num] = parseInt(String(i.value).replace(/\D/g, ""), 10) || 0; redraw(); });
-        el.querySelector("#fr").onclick = () => { Object.assign(f, normSF({ dist: f.dist, distFree: f.distFree })); redraw(); };
-        el.querySelector("#fa").onclick = () => { st.sf = normSF(f); saveSF(); st.listN = 40; close(); (after || render)(); window.scrollTo(0, 0); };
+        el.querySelector("#fr").onclick = () => { Object.assign(f, ctx.reset(f)); redraw(); };
+        const fa = el.querySelector("#fa"); if (fa) fa.onclick = () => { ctx.set(f); opt.onApply(); };
       };
+      // Desktop-Leiste: nach Änderungen außerhalb (Suchtext, Chips) die Zahlen neu berechnen
+      el._redraw = () => { Object.assign(f, normSF(JSON.parse(JSON.stringify(ctx.get())))); const y = el.scrollTop; draw(); el.scrollTop = y; };
       draw();
-    });
+    }
   }
 
   // ---------- Willkommens-Assistent (2.0): Suche in 1 Minute einrichten – einmal pro Person, wiederholbar ----------
@@ -1001,6 +1117,18 @@
     // Liste an derselben Stelle neu zeichnen (♥, Bewertung, "Nicht interessant" sollen sofort sichtbar sein)
     if (st.tab !== "more") { const y = window.scrollY; render(); window.scrollTo(0, y); }
   }
+  // Tastatur (Desktop): Esc schließt Fenster bzw. Detail, ← → blättern die Fotos im Detail
+  document.addEventListener("keydown", (e) => {
+    if (document.querySelector(".lightbox") || e.defaultPrevented) return;   // Vollbild hat eigene Tasten
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || "")) return;
+    if ($sheet.innerHTML) { if (e.key === "Escape") $sheet.innerHTML = ""; return; }
+    if (!st.detail) return;
+    if (e.key === "Escape") closeDetail();
+    else if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+      const d = document.querySelector(".detail");
+      if (d && d._gal) { e.preventDefault(); d._gal((e.key === "ArrowRight") !== (st.lang === "ar") ? 1 : -1); }
+    }
+  });
   window.addEventListener("popstate", () => {
     if (lbSkipPop) { lbSkipPop = false; return; }
     if (document.querySelector(".lightbox")) { closeLightbox(true); return; }   // Zurück-Geste schließt erst das Vollbild
@@ -1035,7 +1163,8 @@
     lb.setAttribute("role", "dialog");
     lb.innerHTML = `<div class="lb-track" dir="ltr">${imgs.map(u => `<div class="lb-slide"><img src="${esc(u)}" referrerpolicy="no-referrer" alt="" draggable="false"></div>`).join("")}</div>
       <button class="lb-close" aria-label="${esc(t("close"))}">✕</button>
-      ${imgs.length > 1 ? `<div class="lb-count"><b>${start + 1}</b> / ${imgs.length}</div>` : ""}
+      ${imgs.length > 1 ? `<div class="lb-count"><b>${start + 1}</b> / ${imgs.length}</div>
+        <button class="lb-nav lb-prev" data-lbn="-1" aria-label="‹">‹</button><button class="lb-nav lb-next" data-lbn="1" aria-label="›">›</button>` : ""}
       <div class="lb-hint">${esc(t("lb_hint"))}</div>`;
     document.body.appendChild(lb);
     document.body.classList.add("lb-open");
@@ -1048,6 +1177,7 @@
     requestAnimationFrame(() => { track.scrollLeft = start * W(); });
     track.addEventListener("scroll", () => { if (cnt) cnt.textContent = idx() + 1; }, { passive: true });
     lb.querySelector(".lb-close").onclick = () => closeLightbox();
+    lb.querySelectorAll("[data-lbn]").forEach(b => b.onclick = () => lb._go(Number(b.dataset.lbn)));   // Pfeile (nur mit Maus sichtbar)
     document.addEventListener("keydown", lbKeys);
     lb.addEventListener("gesturestart", (e) => e.preventDefault());   // iOS: nicht die ganze Seite zoomen
     // Zoom: Zustand gilt für das aktuelle Foto; beim Blättern zurücksetzen
@@ -1150,6 +1280,7 @@
     if (!el) { el = document.createElement("div"); el.className = "detail"; document.body.appendChild(el); }
     const x = st.detail.extra || {};
     const adv = isAdv();
+    const desk = isDesk();
     const imgs = (x.images || c.images || (c.img ? [c.img] : [])).map(safeUrl).filter(Boolean);
     const url = safeUrl(c.url);
     const ph = c.price_history || [];
@@ -1177,8 +1308,12 @@
         <div class="t">${esc(carTitle(c))}</div>
         <button class="icon-btn d-heart${fav ? " on" : ""}" id="dfav" aria-label="${esc(t("fav_btn"))}" aria-pressed="${fav}">${fav ? "♥" : "♡"}</button>
         ${url ? `<a class="d-open ext" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(t("open_listing"))} ${ICON.ext}</a>` : ""}</div>
+      <div class="d-wrap"><div class="d-media">
       <div class="g-count"><div class="gallery" id="gal">${imgs.length ? imgs.map((u, i) => `<img src="${esc(u)}" referrerpolicy="no-referrer" ${i > 1 ? 'loading="lazy"' : ""} alt="">`).join("") : `<div class="noimg">—</div>`}</div>
-        ${imgs.length > 1 ? `<span id="gc">1 / ${imgs.length}</span>` : ""}</div>
+        ${imgs.length > 1 ? `<span id="gc" dir="ltr">1 / ${imgs.length}</span>` : ""}
+        ${desk && imgs.length > 1 ? `<button class="g-nav prev" data-gnav="-1" aria-label="‹">‹</button><button class="g-nav next" data-gnav="1" aria-label="›">›</button>` : ""}</div>
+      ${desk && imgs.length > 1 ? `<div class="g-thumbs" id="gth">${imgs.map((u, i) => `<button data-gi="${i}" class="${i ? "" : "on"}"><img src="${esc(u)}" referrerpolicy="no-referrer" loading="lazy" alt=""></button>`).join("")}</div>` : ""}
+      </div>
       <div class="d-main">
         <div class="tags" style="margin-bottom:8px">${engineChip(c)}${c.star && !isGone(c) ? `<span class="tag star">⭐ ${esc(t("star_short"))}</span>` : ""}</div>
         <div class="d-title">${esc(c.title || carTitle(c))}</div>
@@ -1254,12 +1389,27 @@
           ${canWrite() && adv ? `<button class="btn" id="arch">${esc(c.archived ? t("unarchive_car") : t("archive_car"))}</button>` : ""}
           ${navigator.share && url ? `<button class="btn" id="share">${esc(t("share"))}</button>` : ""}
         </div>
-      </div>`;
+      </div></div>`;
     el.scrollTop = scroll;
     el.querySelector("#dback").onclick = () => closeDetail();
-    const gal = el.querySelector("#gal"), gc = el.querySelector("#gc");
-    if (gal && gc) gal.onscroll = () => { gc.textContent = `${Math.round(Math.abs(gal.scrollLeft) / gal.clientWidth) + 1} / ${imgs.length}`; };
+    const gal = el.querySelector("#gal"), gc = el.querySelector("#gc"), gth = el.querySelector("#gth");
+    const gIdx = () => gal ? Math.round(Math.abs(gal.scrollLeft) / (gal.clientWidth || 1)) : 0;
+    let gLast = 0;
+    if (gal && (gc || gth)) gal.onscroll = () => {
+      const i = gIdx();
+      if (gc) gc.textContent = `${i + 1} / ${imgs.length}`;
+      if (gth && i !== gLast) {   // Vorschaubild markieren und in den sichtbaren Bereich holen
+        gLast = i;
+        gth.querySelectorAll("[data-gi]").forEach(b => b.classList.toggle("on", Number(b.dataset.gi) === i));
+        const on = gth.querySelector(".on"); if (on) on.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    };
     if (gal) gal.querySelectorAll("img").forEach((im, i) => im.onclick = () => openLightbox(imgs, i));   // Tipp = Vollbild
+    // Desktop: Pfeile, Vorschaubilder und Pfeiltasten blättern (auf Arabisch läuft die Galerie von rechts nach links)
+    const gGo = (i) => { if (!gal) return; i = Math.max(0, Math.min(imgs.length - 1, i)); gal.scrollTo({ left: (st.lang === "ar" ? -1 : 1) * i * gal.clientWidth, behavior: "smooth" }); };
+    el._gal = (d) => gGo(gIdx() + d);
+    el.querySelectorAll("[data-gnav]").forEach(b => b.onclick = () => el._gal(Number(b.dataset.gnav)));
+    if (gth) gth.querySelectorAll("[data-gi]").forEach(b => b.onclick = () => gGo(Number(b.dataset.gi)));
     const favToggle = () => { toggleFav(c.id); drawDetail(true); };
     el.querySelector("#dfav").onclick = favToggle;
     el.querySelector("#qfav").onclick = favToggle;
@@ -1631,7 +1781,7 @@
     });
     view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${liveHtml()}</div></div>
         <div class="seg feedseg"><button data-fa="0" class="${st.feedAll ? "" : "on"}">${esc(t("feed_mine"))}</button><button data-fa="1" class="${st.feedAll ? "on" : ""}">${esc(t("feed_all"))}</button></div></header>
-      <main class="content">${html || `<div class="empty-state">${esc(t("feed_empty"))}</div>`}</main>`;
+      <main class="content feedc">${html || `<div class="empty-state">${esc(t("feed_empty"))}</div>`}</main>`;
     view.querySelectorAll(".feed-item").forEach(f => f.onclick = () => openDetail(f.dataset.id));
     view.querySelectorAll("[data-fa]").forEach(b => b.onclick = () => {
       st.feedAll = b.dataset.fa === "1"; localStorage.setItem("g2-feedall", st.feedAll ? "1" : "0"); render(); window.scrollTo(0, 0);
@@ -1936,7 +2086,7 @@
     const adv = isAdv();
     const chips = sfChips(st.sf);
     view.innerHTML = `<header class="top"><div class="top-row"><div class="brand">GARAGE<span>/</span>02</div><div class="top-meta">${esc(me().name)}${canWrite() ? "" : " · " + esc(t("read_only"))}</div></div></header>
-      <main class="content">
+      <main class="content morec">
         <section class="box"><h3>🔍 ${esc(t("my_search"))}</h3>
           <div class="plines"><div><b>${esc(t("qb_price_l"))}</b><span>${esc(st.sf.priceMax ? t("qb_price_long", { n: fmtNum(st.sf.priceMax) }) : t("wiz_price_all"))}</span></div>
             <div><b>${esc(t("qb_dist_l"))}</b><span>${esc(distLimit(st.sf) ? t("wiz_dist", { n: distLimit(st.sf) }) : t("wiz_dist_all"))}</span></div>
@@ -1995,7 +2145,7 @@
   // ---------------- Push-Benachrichtigungen ----------------
   // Jedes Gerät meldet sich mit einem Web-Push-Abo an (Supabase push_subs). Was gemeldet wird, steht je Person
   // in prefs.push (gilt für alle ihre Geräte). Verschickt wird von der Dauer-Suche auf dem PC (job/garage/push.py).
-  const APP_VERSION = "g2-v28";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
+  const APP_VERSION = "g2-v29";   // gleich wie VERSION in sw.js – nur für die Diagnose-Zeile
   const PUSH_DEFAULTS = { new: true, engines: ["M54B30"].concat(M57_VARIANTS), price_max: 4000, radius: 150, km_max: 300000, good_deal: true, fav: true, quiet: true };
   const pushPrefs = () => { const p = Object.assign({}, PUSH_DEFAULTS, st.prefs.push || {}); p.engines = expandGroups(p.engines); return p; };
   const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -2137,6 +2287,8 @@
     try { local = JSON.parse(localStorage.getItem("g2-prefs-" + m.user_id) || "{}") || {}; } catch (e) { }
     st.prefs = Object.assign({}, local, m.prefs || {});   // Konto gewinnt
     st.sf = loadSF();
+    st.spf = normSF(jget("g2-spf", null) || SP_DEFAULT);
+    if (!SP_SORTS.includes(st.spSort)) st.spSort = "rank";
   }
 
   // ---------------- Login ----------------
@@ -2231,6 +2383,13 @@
       $app.innerHTML = `<div class="login"><h1>GARAGE<span>/</span>02</h1><p class="err">${esc(e.message || e)}</p><button class="btn" onclick="location.reload()">↻</button></div>`;
     }
   }
+  // Fenster über eine Desktop-Grenze gezogen (1024 / 1280 px) → passend neu zeichnen
+  const onLayout = () => {
+    if (!st.data || !st.idx || document.getElementById("wiz")) return;
+    if (st.detail) drawDetail(true);
+    else if (!$sheet.innerHTML) { const y = window.scrollY; render(); window.scrollTo(0, y); }
+  };
+  [DESK_MQ, PANEL_MQ].forEach(m => m.addEventListener ? m.addEventListener("change", onLayout) : m.addListener(onLayout));
   if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) navigator.serviceWorker.register("sw.js").catch(() => { });
   boot();
 })();
