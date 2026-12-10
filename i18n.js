@@ -913,7 +913,7 @@ Object.assign(window.I18N.ar, {
 // g2-v27 (10.12.2026): Gemerkt → Spezial (von Claude geprüfte Auswahl, migration_012)
 Object.assign(window.I18N.de, {
   saved_special: "Spezial",
-  saved_hint_special: "Von Claude einzeln geprüft: 3er BMW mit M54 oder M43, bis 100 km, TÜV gültig, höchstens eine offene Sache.",
+  saved_hint_special: "Von Claude einzeln geprüft: 3er BMW mit M54 oder M43, bis 150 km, TÜV gültig, höchstens eine offene Sache.",
   saved_empty_special: "Noch keine geprüften Autos.",
   sp_intro: "Jedes Inserat wurde gelesen und die Fotos angesehen. Unter jedem Auto: kurzes Urteil und was noch zu tun ist. Die Beschreibung gibt es zusätzlich auf Arabisch (KI-Übersetzung).",
   sp_ai_head: "KI-Prüfung (Claude, {d})",
@@ -923,7 +923,7 @@ Object.assign(window.I18N.de, {
 });
 Object.assign(window.I18N.ar, {
   saved_special: "خاص",
-  saved_hint_special: "فحصها Claude واحدة واحدة: BMW الفئة 3 بمحرك M54 أو M43، حتى 100 كم، فحص فني ساري، وشيء واحد مفتوح على الأكثر.",
+  saved_hint_special: "فحصها Claude واحدة واحدة: BMW الفئة 3 بمحرك M54 أو M43، حتى 150 كم، فحص فني ساري، وشيء واحد مفتوح على الأكثر.",
   saved_empty_special: "لا توجد سيارات مفحوصة بعد.",
   sp_intro: "تمت قراءة كل إعلان ومشاهدة الصور. تحت كل سيارة: حكم قصير وما الذي يجب إصلاحه. الوصف متوفر أيضاً بالعربية (ترجمة بالذكاء الاصطناعي).",
   sp_ai_head: "فحص بالذكاء الاصطناعي (Claude، {d})",
